@@ -16,9 +16,7 @@ interface MethodInterface
      */
     public function challenge(string $provisioningUrl, User $user): void;
 
-    /**
-     * @throws OtpException
-     */
+    /** @throws OtpException */
     public function verify(string $provisioningUrl, string $otp): bool;
 
     /** Creates a fresh secret and returns it as an `otpauth://` URI. */

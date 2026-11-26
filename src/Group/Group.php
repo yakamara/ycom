@@ -2,20 +2,22 @@
 
 namespace Yakamara\YCom\Group;
 
-use Yakamara\YForm\Manager\Dataset;
+use Yakamara\YCom\Table\GroupTable;
+use Yakamara\YForm\Data\Record;
 
+use function array_map;
 use function count;
 use function in_array;
 
 /**
- * A user group — the model class behind the yform table `rex_ycom_group`.
+ * A user group — the model class of {@see GroupTable}.
  *
- * In REDAXO 5 this was the `group` system plugin. REDAXO 6 has no plugin concept, so it is part of
- * the addon; the group columns on articles and media are always present.
+ * Articles and media files keep their group requirement in their own `ycom_groups` column (comma separated
+ * ids); users belong to groups through the many-to-many field `ycom_groups` of the user table.
  */
-class Group extends Dataset
+class Group extends Record
 {
-    /** @var array<string, string> */
+    /** @var array<int, string> */
     public const array PERMS = [
         '0' => 'translate:ycom_group_forallgroups',
         '1' => 'translate:ycom_group_inallgroups',
@@ -23,16 +25,12 @@ class Group extends Dataset
         '3' => 'translate:ycom_group_nogroups',
     ];
 
-    /**
-     * @return array<int, string>
-     */
+    /** @return array<int, string> id => name */
     public static function getGroups(): array
     {
         $groups = [];
-
-        foreach (self::query()->find() as $group) {
-            /** @var self $group */
-            $groups[$group->getId()] = $group->getName();
+        foreach (GroupTable::query()->orderBy('name')->find() as $group) {
+            $groups[(int) $group->id] = (string) $group->get('name');
         }
 
         return $groups;
@@ -70,7 +68,7 @@ class Group extends Dataset
     private static function isInAllGroups(array $groups, array $userGroups): bool
     {
         foreach ($groups as $group) {
-            if ('' !== (string) $group && !in_array($group, $userGroups)) {
+            if ('' !== (string) $group && !in_array((int) $group, array_map('intval', $userGroups), true)) {
                 return false;
             }
         }
@@ -85,16 +83,11 @@ class Group extends Dataset
     private static function isInAnyGroup(array $groups, array $userGroups): bool
     {
         foreach ($groups as $group) {
-            if ('' !== (string) $group && in_array($group, $userGroups)) {
+            if ('' !== (string) $group && in_array((int) $group, array_map('intval', $userGroups), true)) {
                 return true;
             }
         }
 
         return false;
-    }
-
-    public function getName(): string
-    {
-        return (string) $this->getValue('name');
     }
 }

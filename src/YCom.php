@@ -2,31 +2,46 @@
 
 namespace Yakamara\YCom;
 
-use function in_array;
+use Redaxo\Core\Content\Article;
+use Redaxo\Core\Http\Request;
+use Yakamara\YRewrite\YRewrite;
+
+use function ltrim;
+use function preg_match;
 
 /**
- * The registry of tables ycom manages.
- *
- * This list is what puts the yform data pages for `rex_ycom_user` and `rex_ycom_group` into ycom's
- * own navigation block instead of yform's — see {@see YComAddon::getPages()}.
+ * Small helpers shared by the forms, mails and external auth providers.
  */
 final class YCom
 {
-    /** @var list<string> */
-    private static array $tables = [];
-
     private function __construct() {}
 
-    public static function addTable(string $tableName): void
+    /** Name of the site for mail subjects and OTP labels: the configured yrewrite domain, otherwise the http host. */
+    public static function siteName(): string
     {
-        if (!in_array($tableName, self::$tables, true)) {
-            self::$tables[] = $tableName;
-        }
+        $name = YRewrite::getCurrentDomain()?->getName();
+
+        // Without a configured domain yrewrite calls its fallback `default`.
+        return null === $name || '' === $name || 'default' === $name ? Request::server('HTTP_HOST', 'string', '') : $name;
     }
 
-    /** @return list<string> */
-    public static function getTables(): array
+    /**
+     * Absolute URL of an article — what a mail link or an identity provider needs.
+     *
+     * `YRewrite::getFullUrlByArticleId()` returns a *relative* path for the default domain, so it can not be used
+     * on its own.
+     *
+     * @param array<string, string|int> $params
+     */
+    public static function absoluteArticleUrl(?int $articleId = null, array $params = []): string
     {
-        return self::$tables;
+        $url = YRewrite::getFullUrlByArticleId($articleId ?? Article::getCurrentId(), null, $params, '&');
+
+        if (1 === preg_match('@^https?://@i', $url)) {
+            return $url;
+        }
+
+        // getFullPath() already ends in the subfolder separator.
+        return YRewrite::getFullPath(ltrim($url, '/'));
     }
 }

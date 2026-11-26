@@ -4,8 +4,8 @@ namespace Yakamara\YCom\Auth;
 
 use Redaxo\Core\Base\SingletonTrait;
 use Redaxo\Core\Core;
-use Redaxo\Core\ExtensionPoint\ExtensionPoint;
 use Redaxo\Core\Database\Sql;
+use Redaxo\Core\ExtensionPoint\ExtensionPoint;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Util\Type;
 use Yakamara\YCom\Config;
@@ -33,10 +33,10 @@ final class UserSession
         }
 
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setValue('session_id', $sessionId)
             ->setValue('cookie_key', $cookieKey)
-            ->setValue('user_id', $user->getId())
+            ->setValue('user_id', $user->id)
             ->setValue('ip', Request::server('REMOTE_ADDR', 'string', ''))
             ->setValue('useragent', Request::server('HTTP_USER_AGENT', 'string', ''))
             ->setValue('starttime', Sql::datetime(time()))
@@ -48,8 +48,8 @@ final class UserSession
     public function getCurrentSession(User $user): ?array
     {
         $sessions = Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
-            ->setWhere('session_id = ? AND user_id = ?', [session_id(), $user->getId()])
+            ->setTable('rex_ycom_user_session')
+            ->setWhere('session_id = ? AND user_id = ?', [session_id(), $user->id])
             ->select()
             ->getArray();
 
@@ -64,7 +64,7 @@ final class UserSession
         }
 
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setWhere('session_id = ?', [$sessionId])
             ->delete();
 
@@ -79,9 +79,9 @@ final class UserSession
         }
 
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setValue('session_id', $sessionId)
-            ->setValue('user_id', $user->getId())
+            ->setValue('user_id', $user->id)
             ->setValue('ip', Request::server('REMOTE_ADDR', 'string', ''))
             ->setValue('useragent', Request::server('HTTP_USER_AGENT', 'string', ''))
             ->setValue('last_activity', Sql::datetime(time()))
@@ -98,11 +98,11 @@ final class UserSession
         }
 
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setValue('otp_verified', 1)
             ->setWhere('session_id = :session_id AND user_id = :user_id', [
                 'session_id' => $sessionId,
-                'user_id' => $user->getId(),
+                'user_id' => $user->id,
             ])
             ->update();
     }
@@ -116,7 +116,7 @@ final class UserSession
     public static function clearExpiredSessions(): void
     {
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setWhere(
                 '(UNIX_TIMESTAMP(last_activity) < :last OR UNIX_TIMESTAMP(starttime) < :start) AND cookie_key IS NULL',
                 [
@@ -127,7 +127,7 @@ final class UserSession
             ->delete();
 
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setWhere(
                 'cookie_key IS NOT NULL AND UNIX_TIMESTAMP(last_activity) < :last',
                 ['last' => time() - ((int) Config::get('auth_cookie_ttl', 7) * 24 * 60 * 60)],
@@ -138,7 +138,7 @@ final class UserSession
     public function removeSession(string $sessionId, string $userId): bool
     {
         return Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setWhere('session_id = ? AND user_id = ?', [$sessionId, $userId])
             ->delete()
             ->getRows() > 0;
@@ -152,18 +152,16 @@ final class UserSession
         }
 
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setWhere('session_id != ? AND user_id = ?', [$sessionId, $userId])
             ->delete();
     }
 
-    /**
-     * Keeps the stored session id in sync when core regenerates it (login, privilege change).
-     */
+    /** Keeps the stored session id in sync when core regenerates it (login, privilege change). */
     public static function sessionRegenerated(ExtensionPoint $ep): void
     {
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->setWhere('session_id = :my_session_id', ['my_session_id' => Type::string($ep->getParam('previous_id'))])
             ->setValue('session_id', Type::string($ep->getParam('new_id')))
             ->update();
@@ -172,7 +170,7 @@ final class UserSession
     public static function deleteAllSessions(): int
     {
         return Sql::factory()
-            ->setTable(Core::getTable('ycom_user_session'))
+            ->setTable('rex_ycom_user_session')
             ->delete()
             ->getRows();
     }

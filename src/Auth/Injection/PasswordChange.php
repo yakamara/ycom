@@ -6,11 +6,10 @@ use Override;
 use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Content\Article;
 use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Form\Widget\ArticleInput;
 use Redaxo\Core\Http\Request;
-use Redaxo\Core\RexVar\LinkVar;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Config;
-
 
 /**
  * Forces a user flagged with `new_password_required` onto the password-change article.
@@ -28,7 +27,7 @@ final class PasswordChange extends AbstractInjection
 
         $articleId = (int) Config::get('article_id_jump_password');
 
-        if (0 === $articleId || 1 !== (int) $user->getValue('new_password_required')) {
+        if (0 === $articleId || !$user->get('new_password_required')) {
             return false;
         }
 
@@ -47,13 +46,11 @@ final class PasswordChange extends AbstractInjection
         return '
         <fieldset>
             <legend>' . $addon->i18n('ycom_auth_config_passwordchange') . '</legend>
-            <div class="row abstand">
-                <div class="col-xs-12 col-sm-6">
-                    <label for="rex-form-article_password">' . $addon->i18n('ycom_auth_config_id_jump_password') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . LinkVar::getWidget(9, 'article_id_jump_password', (int) $addon->getConfig('article_id_jump_password')) . '
-                    <small>[article_id_jump_password]</small>
+            <div class="rex-field">
+                <label class="rex-field-label" for="rex-form-article_id_jump_password">' . $addon->i18n('ycom_auth_config_id_jump_password') . '</label>
+                <div class="rex-field-control">
+                    ' . new ArticleInput('article_id_jump_password', 'rex-form-article_id_jump_password', (int) $addon->getConfig('article_id_jump_password') ?: null)->render() . '
+                    <p class="rex-field-note">[article_id_jump_password]</p>
                 </div>
             </div>
         </fieldset>';

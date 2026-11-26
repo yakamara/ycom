@@ -18,7 +18,7 @@ use function explode;
  */
 final class MediaAuth
 {
-    /** @var array<string, string> the `ycom_auth_type` choices of a media file */
+    /** @var array<int, string> the `ycom_auth_type` choices of a media file */
     public const array PERMS = [
         '0' => 'translate:ycom_perm_all',
         '1' => 'translate:ycom_perm_only_logged_in',
@@ -26,9 +26,7 @@ final class MediaAuth
 
     private function __construct() {}
 
-    /**
-     * Whether the file behind a media-manager request may be delivered.
-     */
+    /** Whether the file behind a media-manager request may be delivered. */
     public static function checkPerm(string $fileName): bool
     {
         // A backend user is always allowed — they can see the file in the media pool anyway.
@@ -65,6 +63,6 @@ final class MediaAuth
             $groups = explode(',', (string) $media->getValue('ycom_groups'));
         }
 
-        return Group::hasGroupPerm($groupType, $groups, $me->getGroups());
+        return Group::hasGroupPerm($groupType, $groups, $me->groupIds());
     }
 }

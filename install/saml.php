@@ -6,7 +6,7 @@
  * Copied to `var/data/addons/ycom/saml.php` on install; edit that copy, not this template.
  * The array is passed straight to OneLogin\Saml2\Auth.
  *
- * Render the field with yform's debug output on and an incomplete `sp` section to have ycom print
+ * Open the SSO page in dev mode (`REX_MODE=dev`) and an incomplete `sp` section to have ycom print
  * the entityId / ACS / SLO URLs the identity provider has to be configured with.
  */
 

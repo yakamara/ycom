@@ -5,9 +5,9 @@ namespace Yakamara\YCom\Auth\Otp;
 use OTPHP\Factory;
 use OTPHP\TOTP;
 use Override;
-use Redaxo\Core\Core;
 use Redaxo\Core\Http\Request;
 use Yakamara\YCom\User;
+use Yakamara\YCom\YCom;
 
 use function str_replace;
 
@@ -28,9 +28,7 @@ final class TotpMethod implements MethodInterface
         return Factory::loadFromProvisioningUri($provisioningUrl)->verify($otp);
     }
 
-    /**
-     * 30 seconds with a SHA1 digest — Google Authenticator supports nothing else.
-     */
+    /** 30 seconds with a SHA1 digest — Google Authenticator supports nothing else. */
     #[Override]
     public static function getPeriod(): int
     {
@@ -50,10 +48,10 @@ final class TotpMethod implements MethodInterface
 
         // The label an authenticator app shows. A colon would break the URI.
         $host = Request::server('HTTP_HOST', 'string', '');
-        $label = str_replace(':', '_', (string) $user->getValue('login') . '@' . Core::getServerName() . ' (' . $host . ')');
+        $label = str_replace(':', '_', (string) $user->get('login') . '@' . YCom::siteName() . ' (' . $host . ')');
 
         $otp->setLabel($label);
-        $otp->setIssuer(str_replace(':', '_', (string) $user->getValue('login')));
+        $otp->setIssuer(str_replace(':', '_', (string) $user->get('login')));
 
         return $otp->getProvisioningUri();
     }

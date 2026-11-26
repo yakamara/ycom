@@ -6,16 +6,15 @@ use Override;
 use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Content\Article;
 use Redaxo\Core\Filesystem\Url;
-use Redaxo\Core\Form\Select\Select;
+use Redaxo\Core\Form\Widget\ArticleInput;
+use Redaxo\Core\Form\Widget\SelectInput;
 use Redaxo\Core\Http\Request;
-use Redaxo\Core\RexVar\LinkVar;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Auth\Otp\Password;
 use Yakamara\YCom\Auth\Otp\PasswordConfig;
 use Yakamara\YCom\Auth\Otp\TotpMethod;
 use Yakamara\YCom\Auth\UserSession;
 use Yakamara\YCom\Config;
-
 
 /**
  * Forces a logged-in user onto the OTP article until this session has passed the second factor.
@@ -65,102 +64,98 @@ final class Otp extends AbstractInjection
     {
         $addon = Addon::require('ycom');
 
-        $selectEnforce = new Select();
-        $selectEnforce->setId('otp_auth_enforce');
-        $selectEnforce->setName('otp_auth_enforce');
-        $selectEnforce->setAttribute('class', 'form-control selectpicker');
-        $selectEnforce->setSelected((string) $addon->getConfig('otp_auth_enforce'));
-        $selectEnforce->addOption($addon->i18n('otp_auth_enforce_' . Password::ENFORCED_ALL), Password::ENFORCED_ALL);
-        $selectEnforce->addOption($addon->i18n('otp_auth_enforce_' . Password::ENFORCED_DISABLED), Password::ENFORCED_DISABLED);
+        $selectEnforce = new SelectInput(
+            'otp_auth_enforce',
+            [
+                Password::ENFORCED_ALL => $addon->i18n('otp_auth_enforce_' . Password::ENFORCED_ALL),
+                Password::ENFORCED_DISABLED => $addon->i18n('otp_auth_enforce_' . Password::ENFORCED_DISABLED),
+            ],
+            (string) $addon->getConfig('otp_auth_enforce'),
+            id: 'otp_auth_enforce',
+        );
 
-        $selectOption = new Select();
-        $selectOption->setId('otp_auth_option');
-        $selectOption->setName('otp_auth_option');
-        $selectOption->setAttribute('class', 'form-control selectpicker');
-        $selectOption->setSelected((string) $addon->getConfig('otp_auth_option'));
-        $selectOption->addOption($addon->i18n('otp_auth_option_' . Password::OPTION_ALL), Password::OPTION_ALL);
-        $selectOption->addOption($addon->i18n('otp_auth_option_' . Password::OPTION_TOTP), Password::OPTION_TOTP);
-        $selectOption->addOption($addon->i18n('otp_auth_option_' . Password::OPTION_EMAIL), Password::OPTION_EMAIL);
+        $selectOption = new SelectInput(
+            'otp_auth_option',
+            [
+                Password::OPTION_ALL => $addon->i18n('otp_auth_option_' . Password::OPTION_ALL),
+                Password::OPTION_TOTP => $addon->i18n('otp_auth_option_' . Password::OPTION_TOTP),
+                Password::OPTION_EMAIL => $addon->i18n('otp_auth_option_' . Password::OPTION_EMAIL),
+            ],
+            (string) $addon->getConfig('otp_auth_option'),
+            id: 'otp_auth_option',
+        );
 
-        $selectEmailPeriod = new Select();
-        $selectEmailPeriod->setId('otp_auth_email_period');
-        $selectEmailPeriod->setName('otp_auth_email_period');
-        $selectEmailPeriod->setAttribute('class', 'form-control selectpicker');
-        $selectEmailPeriod->setSelected((int) $addon->getConfig('otp_auth_email_period'));
+        $emailPeriods = [];
         foreach ([300 => 5, 600 => 10, 900 => 15, 1800 => 30] as $seconds => $minutes) {
-            $selectEmailPeriod->addOption($minutes . ' ' . $addon->i18n('minutes'), $seconds);
+            $emailPeriods[$seconds] = $minutes . ' ' . $addon->i18n('minutes');
         }
+        $selectEmailPeriod = new SelectInput(
+            'otp_auth_email_period',
+            $emailPeriods,
+            (string) (int) $addon->getConfig('otp_auth_email_period'),
+            id: 'otp_auth_email_period',
+        );
 
         // Informational only — both values are fixed by the TOTP standard.
-        $selectTotpPeriod = new Select();
-        $selectTotpPeriod->setAttribute('class', 'form-control selectpicker');
-        $selectTotpPeriod->setDisabled();
-        $selectTotpPeriod->addOption($addon->i18n('otp_auth_totp_period_info', TotpMethod::getPeriod()), 30);
+        $selectTotpPeriod = new SelectInput(
+            'otp_auth_totp_period_info',
+            [30 => $addon->i18n('otp_auth_totp_period_info', TotpMethod::getPeriod())],
+            disabled: true,
+        );
 
-        $selectLoginTries = new Select();
-        $selectLoginTries->setAttribute('class', 'form-control selectpicker');
-        $selectLoginTries->setDisabled();
-        $selectLoginTries->addOption($addon->i18n('otp_auth_logintries_info', TotpMethod::getLoginTries()), 30);
+        $selectLoginTries = new SelectInput(
+            'otp_auth_logintries_info',
+            [30 => $addon->i18n('otp_auth_logintries_info', TotpMethod::getLoginTries())],
+            disabled: true,
+        );
 
         return '
         <fieldset>
             <legend>' . $addon->i18n('otp_auth_config') . '</legend>
 
-            <div class="row abstand">
-                <div class="col-xs-12 col-sm-6">
-                    <label for="rex-form-otp_article_id">' . $addon->i18n('otp_article_id') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . LinkVar::getWidget(17, 'otp_article_id', (int) $addon->getConfig('otp_article_id')) . '
-                    <small>[otp_article_id]</small>
+            <div class="rex-field">
+                <label class="rex-field-label" for="rex-form-otp_article_id">' . $addon->i18n('otp_article_id') . '</label>
+                <div class="rex-field-control">
+                    ' . new ArticleInput('otp_article_id', 'rex-form-otp_article_id', (int) $addon->getConfig('otp_article_id') ?: null)->render() . '
+                    <p class="rex-field-note">[otp_article_id]</p>
                 </div>
             </div>
 
-            <div class="row abstand">
-                <div class="col-xs-12 col-sm-6">
-                    <label for="otp_auth_enforce">' . $addon->i18n('otp_auth_enforce') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . $selectEnforce->get() . '
-                    <small>[otp_auth_enforce]</small>
+            <div class="rex-field">
+                <label class="rex-field-label" for="otp_auth_enforce">' . $addon->i18n('otp_auth_enforce') . '</label>
+                <div class="rex-field-control">
+                    ' . $selectEnforce->render() . '
+                    <p class="rex-field-note">[otp_auth_enforce]</p>
                 </div>
             </div>
 
-            <div class="row abstand">
-                <div class="col-xs-12 col-sm-6">
-                    <label for="otp_auth_option">' . $addon->i18n('otp_auth_options') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . $selectOption->get() . '
-                    <small>[otp_auth_option]</small>
+            <div class="rex-field">
+                <label class="rex-field-label" for="otp_auth_option">' . $addon->i18n('otp_auth_options') . '</label>
+                <div class="rex-field-control">
+                    ' . $selectOption->render() . '
+                    <p class="rex-field-note">[otp_auth_option]</p>
                 </div>
             </div>
 
-            <div class="row abstand">
-                <div class="col-xs-12 col-sm-6">
-                    <label for="otp_auth_email_period">' . $addon->i18n('otp_auth_email_period') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . $selectEmailPeriod->get() . '
-                    <small>[otp_auth_email_period]</small>
+            <div class="rex-field">
+                <label class="rex-field-label" for="otp_auth_email_period">' . $addon->i18n('otp_auth_email_period') . '</label>
+                <div class="rex-field-control">
+                    ' . $selectEmailPeriod->render() . '
+                    <p class="rex-field-note">[otp_auth_email_period]</p>
                 </div>
             </div>
 
-            <div class="row abstand">
-                <div class="col-xs-12 col-sm-6">
-                    <label>' . $addon->i18n('otp_auth_totp_period') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . $selectTotpPeriod->get() . '
+            <div class="rex-field">
+                <label class="rex-field-label">' . $addon->i18n('otp_auth_totp_period') . '</label>
+                <div class="rex-field-control">
+                    ' . $selectTotpPeriod->render() . '
                 </div>
             </div>
 
-            <div class="row">
-                <div class="col-xs-12 col-sm-6">
-                    <label>' . $addon->i18n('otp_auth_logintries') . '</label>
-                </div>
-                <div class="col-xs-12 col-sm-6">
-                    ' . $selectLoginTries->get() . '
+            <div class="rex-field">
+                <label class="rex-field-label">' . $addon->i18n('otp_auth_logintries') . '</label>
+                <div class="rex-field-control">
+                    ' . $selectLoginTries->render() . '
                 </div>
             </div>
         </fieldset>';

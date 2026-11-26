@@ -1,94 +1,106 @@
 # Externe Authentifizierung
 
-> **REDAXO 6:** SAML und OAuth2 sind portiert, **CAS nicht**. Die Konfigurationsdateien liegen
-> unverändert unter `var/data/addons/ycom/{saml,oauth2}.php`, die Feldnamen `ycom_auth_saml` und
-> `ycom_auth_oauth2` sind gleich geblieben. Neu:
->
-> - `onelogin/php-saml` ist auf `^4.3` aktualisiert (v3 ist abgekündigt).
-> - Der SAML-RelayState läuft durch die Domain-Allowlist von `Auth::getReturnTo()`.
-> - Die IdP-Metadaten werden mit TLS-Zertifikatsprüfung geholt (`idp.metadataValidatePeer`).
-> - Der OAuth2-State wird mit `hash_equals()` geprüft und nur einmal akzeptiert.
-> - Alle Provider-URLs werden absolut gebildet.
->
-> Details in der README des AddOns.
+Anmeldung über einen externen Identity Provider per **SAML 2.0** oder **OAuth2**. CAS wird nicht
+unterstützt.
 
+Ablauf: Der Besucher klickt den Login-Link, wird zum Provider geschickt und kommt mit seinen Daten
+zurück. ycom sucht ein aktives Konto mit dieser E-Mail-Adresse, meldet es an und aktualisiert Vor- und
+Nachname – oder legt ein neues, bestätigtes Konto an (`User::createFromExternal()`, zufälliges
+Passwort). Existiert die Adresse, ist das Konto aber inaktiv, schlägt die Anmeldung fehl.
 
-## SAML-Authentifizierung
+## Konfiguration
 
-Mit der SAML-Authentifizierung kann man sich über einen externen Identityprovider in der YCOM registrieren und einloggen.
-Dazu muss dieser Provider inkl. Metadaten entsprechend vorbereitet sein.
+Bei der Installation legt ycom Vorlagen unter `var/data/addons/ycom/saml.php` und
+`var/data/addons/ycom/oauth2.php` ab (Quelle: `install/`). Dort die Daten des Providers eintragen; die
+Dateien definieren ein Array `$settings`. Fehlt eine Datei, zeigt der Provider nichts an und schreibt
+einen Eintrag ins Systemlog.
 
-### Einrichtung
+Im Entwicklungsmodus (`REX_MODE=dev`) zeigen die Provider bei unvollständiger Konfiguration an, was
+beim Identity Provider hinterlegt werden muss – bei SAML die ACS- und SLO-URL, bei OAuth2 die
+Redirect-URI. Diese URLs zeigen auf den Artikel, auf dem das Formular steht; das Formular muss also auf
+einem festen Artikel liegen.
 
-Bei der Installation legt ycom eine `saml.php` unter `var/data/addons/ycom/` ab. Diesen muss man entsprechend anpassen. Die Identityprovider information müssen dort eingerichtet sein.
+## Einbinden
 
-Damit die Authentifizierung funktioniert, muss im Loginformular von YCOM ein Feld erweitert werden und es in der saml.php ergänzt werden.
+Das mitgelieferte Formular **Single Sign-on** (`ycom_sso`) zeigt die Links beider Provider und
+verarbeitet deren Rückmeldungen. Es kommt als eigener Artikel (Recht: nur abgemeldete) oder zusätzlich
+auf die Login-Seite.
+
+Mehr Kontrolle gibt ein eigenes Formular, das die Provider direkt aufruft:
 
 ```php
-ycom_auth_saml|samllabel|error_msg|[allowed returnTo domains: DomainA,DomainB]|default Userdata as Json{"ycom_groups": 3, "termsofuse_accepted": 1}
+namespace Project\Form;
+
+use Yakamara\YCom\ExternalAuth\SamlProvider;
+use Yakamara\YCom\Form\YComForm;
+use Yakamara\YForm\Attribute\AsForm;
+
+#[AsForm('project_sso', label: 'Anmeldung über das Intranet', module: true)]
+final class SsoForm extends YComForm
+{
+    public function fields(): iterable
+    {
+        return [];
+    }
+
+    public function run(): string
+    {
+        return new SamlProvider(
+            errorMessage: 'Die Anmeldung über das Intranet ist fehlgeschlagen.',
+            allowedDomains: ['https://shop.example.org'],
+            defaultUserData: ['ycom_groups' => [3], 'termsofuse_accepted' => true],
+            directLink: true,
+        )->handle();
+    }
+}
 ```
 
-Mit diesem Feld erweitert man das Login um einen Loginbutton, der zum entsprechenden Authentifizierung führt. Wenn man diesen in der Loginmaske anklickt, wird diese Authentifizierung gestartet und eventuelle fehlende oder falsche Informationen werden angezeigt.
+| Option | Bedeutung |
+|---|---|
+| `errorMessage` | ersetzt die Standard-Fehlermeldungen |
+| `allowedDomains` | weitere erlaubte Ziele für `returnTo` (die YRewrite-Domains sind immer erlaubt) |
+| `defaultUserData` | Werte, die jede Identität dieses Providers bekommt, z. B. Gruppen |
+| `directLink` | startet den Ablauf schon beim Aufruf des Artikels, ohne Klick auf den Link; Fehler leiten auf `article_id_jump_not_ok` |
 
-**error_msg** ist die entsprechende Fehlermeldung die auttaucht, wenn die SAML Authentifizierung fehlschlägt
-**allowed returnTo domains** Optional: sollte man returnTo verwenden um eine Weiterleitung zu einer bestimmten Seite zu bekommen, kann man diese Weiterleitung filter, so dass nicht unerlaubte Domains genutzt werden können
-**default Userdata as Json** Optional: Will man bestimmte Userdaten eines Users bei der Anmeldung über SAML festlegen, so kann man dies hier über JSON festlegen. Einfach die Feldnamen der Usertabelle dazu nutzen
+`OAuth2Provider` hat dieselben Optionen.
 
-> **Technische Erläuterung:** Sobald vom User der SAML-Auth-Login-Button geklickt wurde, wird man anhand der saml.php-Settings zum Identity Provider geschickt, welche den User eigenständig authentifiziert und dem User einen Token mit entsprechenden Usermetadaten zuweist.
+## Attribute zuordnen
 
-> Diese werden von YCom genutzt und der User wird, wenn nicht vorhanden, angelegt und den eventuell individuell festgelegten Userattributen angelegt, oder die Daten werden aktualisiert.
-
-> Danach ist der User auch in YCom authentifiziert und eine weiteres Login ist nicht nötig. Sofern eine Session weiterhin vorhanden ist, wird dieser User nur bei Ablauf der Session oder nach einem Logout wieder über dem Identityprovider authentifiziert.
-
-Sofern die automatische E-Mail Erkennung nicht klappt, oder/und man eigene Felder bei der Usergenerierung festlegen will, folgendes am besten in die `addons/project/boot.php` legen und anpassen.
+Von sich aus übernimmt ycom `email`, `firstname` und `name` aus den üblichen Attributnamen
+(`User.email`/`emailAddress`/`email` usw.). Weitere Felder ordnet ein Listener zu:
 
 ```php
-\Redaxo\Core\ExtensionPoint\Extension::register('YCOM_AUTH_SAML_MATCHING', function (rex_extension_point $ep) {
+use Redaxo\Core\ExtensionPoint\Extension;
+use Redaxo\Core\ExtensionPoint\ExtensionPoint;
 
-    $data = $ep->getSubject();
-    $params = $ep->getParams();
-    $Userdata = $params['Userdata'];
+Extension::register('YCOM_AUTH_SAML_MATCHING', static function (ExtensionPoint $ep): array {
+    $data = $ep->subject;                 // bereits zugeordnete Werte
+    $attributes = $ep->getParam('Userdata'); // Rohdaten des Providers
 
-    echo '<p>Hier auslesen welche Parameter übergeben werden und eventuell übernehmen/auswerten</p>';
-    echo '<p>Danach diesen Block löschen</p>';
-    echo '<p>Das hier ist bereits erkannt worden</p>';
-    dump($data);
-    echo '<p>Das hier kam über die SAML Schnittstelle</p>';
-    dump($Userdata);
-
-    exit;
-
-    // z.B.
-    $emailKey = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress';
-    $givennameKey = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname';
-    $surnameKey = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname';
-
-    $data['email'] = @$Userdata[$emailKey][0];
-
-    // Userdatensatz mit gewünschten Einstellungen anreichern.
-    $data['termsofuse_accepted'] = 1;
-    $data['login_tries'] = 0;
+    $data['name'] = (string) ($attributes['sn'][0] ?? $data['name']);
 
     return $data;
-
 });
 ```
 
-## CAS
+Für OAuth2 heißt der Extension Point `YCOM_AUTH_OAUTH2_MATCHING`, für beide gemeinsam
+`YCOM_AUTH_MATCHING` (Parameter `AuthType`: `saml`/`oauth2`).
 
-## OAuth2
+## Sicherheit
 
-## Allgemeines
+- `returnTo` und der SAML-RelayState laufen durch `Auth::getReturnTo()`: nur Domains dieser
+  Installation oder aus `allowedDomains`.
+- Die IdP-Metadaten werden mit TLS-Zertifikatsprüfung geladen; abschalten nur bewusst über
+  `idp.metadataValidatePeer = false`.
+- Der OAuth2-State wird mit `hash_equals()` geprüft und nur einmal akzeptiert.
 
-### Programmatisches Einloggen an der Authentifizierung vorbei
+## Am Provider vorbei anmelden
 
-Hat man einen eigenen Authentifizierungsmechanismus implementiert, so genügt es, den gewünschten YCom-User über dessen ID einzuloggen:
+Für eigene Schnittstellen (etwa ein anderes SSO) meldet `loginWithParams()` einen Benutzer anhand
+beliebiger Spalten an:
 
 ```php
-$user = \Yakamara\YCom\Auth\Auth::loginWithParams(['login' => $user_id])
+use Yakamara\YCom\Auth\Auth;
+
+$user = Auth::loginWithParams(['email' => $email], Auth::activeUsers(...));  // User|null|false
 ```
-
-### Loginseite
-
-Sofern man die externe Authentifikation nicht nutzt, wird die Loginseite meistens so eingestellt, dass nur nicht eingeloggte User diese sehen können. Das ist hier nicht zu empfehlen, da man sich nicht einloggen kann, wenn man über den IdentityProvider zur REDAXO Community kommt und bereits eingeloggt ist. Deswegen sollte die Loginseite verfühgbar, aber nicht sichtbar in der Navigation sein, wenn man eingeloggt ist.
-

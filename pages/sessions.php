@@ -4,7 +4,7 @@
  * The active frontend sessions, with the option to revoke one or to open a session for a user
  * ("log in as this user").
  *
- * @var Yakamara\YCom\YComAddon $this
+ * @var YComAddon $this
  */
 
 use Redaxo\Core\Core;
@@ -12,14 +12,18 @@ use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Translation\I18n;
 use Redaxo\Core\Util\Formatter;
+use Redaxo\Core\View\Component\Section;
+use Redaxo\Core\View\Component\TableColumnType;
 use Redaxo\Core\View\DataList;
-use Redaxo\Core\View\Fragment;
+use Redaxo\Core\View\Html;
 use Redaxo\Core\View\Message;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Auth\UserSession;
 use Yakamara\YCom\Config;
 use Yakamara\YCom\Log;
+use Yakamara\YCom\Table\UserTable;
 use Yakamara\YCom\User;
+use Yakamara\YCom\YComAddon;
 
 use function Redaxo\Core\View\escape;
 
@@ -40,10 +44,10 @@ switch (Request::request('func', 'string', '')) {
 
     case 'create_session':
         $userId = Request::get('user_id', 'int', 0);
-        $ycomUser = 0 < $userId ? User::get($userId) : null;
+        $ycomUser = 0 < $userId ? UserTable::find($userId) : null;
 
-        if (null !== $ycomUser) {
-            if (User::STATUS_REQUESTED >= (int) $ycomUser->getValue('status')) {
+        if ($ycomUser instanceof User) {
+            if (!$ycomUser->isActive()) {
                 echo Message::error(I18n::rawMsg('ycom_session_could_not_been_added'));
             } else {
                 // Puts the user into *this* browser's frontend session, so the editor can walk the
@@ -72,59 +76,46 @@ echo Message::warning(I18n::rawMsg(
     Url::currentBackendPage(['func' => 'delete_sessions']),
 ));
 
-$list = DataList::factory(
-    'SELECT session_id, cookie_key, ip, user_id, useragent, starttime, last_activity
-     FROM ' . Core::getTable('ycom_user_session') . '
-     ORDER BY last_activity DESC',
+$list = new DataList(
+    'SELECT session_id, cookie_key, ip, user_id, useragent, starttime, last_activity FROM rex_ycom_user_session',
+    defaultSort: ['last_activity' => 'desc'],
 );
 
-$list->addColumn('remove_session', '<i class="rex-icon rex-icon-delete"></i>', 0, [
-    '<th class="rex-table-icon"></th>',
-    '<td class="rex-table-icon">###VALUE###</td>',
-]);
-$list->setColumnParams('remove_session', [
-    'func' => 'remove_session',
-    'session_id' => '###session_id###',
-    'user_id' => '###user_id###',
-]);
-$list->addLinkAttribute('remove_session', 'data-confirm', I18n::msg('delete') . '?');
+$date = static fn (string $column): Closure => static fn (array $row): string => Formatter::intlDateTime(
+    (string) $row[$column],
+    IntlDateFormatter::SHORT,
+);
 
-$list->removeColumn('cookie_key');
-
-$list->setColumnLabel('session_id', I18n::msg('session_id'));
-$list->setColumnLabel('user_id', I18n::msg('ycom_user_id'));
-$list->setColumnLabel('ip', I18n::msg('ip'));
-$list->setColumnLabel('useragent', I18n::msg('user_agent'));
-$list->setColumnLabel('starttime', I18n::msg('starttime'));
-$list->setColumnLabel('last_activity', I18n::msg('last_activity'));
-
-$list->setColumnFormat('session_id', 'custom', static function () use ($list): string {
+$list->column(
+    'remove_session',
+    '',
+    static fn (): Html => Html::raw('<i class="rex-icon rex-icon-delete"></i>'),
+    TableColumnType::Icon,
+    link: static fn (array $row): string => $list->getUrl([
+        'func' => 'remove_session',
+        'session_id' => (string) $row['session_id'],
+        'user_id' => (string) $row['user_id'],
+    ]),
+    linkAttributes: ['data-confirm' => I18n::msg('delete') . '?', 'title' => I18n::msg('delete')],
+);
+$list->column('session_id', I18n::rawMsg('session_id'), static function (array $row): Html {
     // A session id is a credential — showing a prefix is enough to tell the rows apart.
-    $sessionId = (string) $list->getValue('session_id');
+    $sessionId = (string) $row['session_id'];
     $label = escape(substr($sessionId, 0, 8)) . '…';
 
     if (session_id() === $sessionId) {
         $label .= ' <span class="label label-info">' . I18n::msg('active_session') . '</span>';
     }
-    if ($list->getValue('cookie_key')) {
+    if ($row['cookie_key']) {
         $label .= ' <span class="label label-warning">' . I18n::msg('stay_logged_in') . '</span>';
     }
 
-    return $label;
+    return Html::raw($label);
 });
+$list->column('ip', I18n::rawMsg('ip'), sortable: true);
+$list->column('user_id', I18n::rawMsg('ycom_user_id'), type: TableColumnType::Id, sortable: true);
+$list->column('useragent', I18n::rawMsg('user_agent'), sortable: true);
+$list->column('starttime', I18n::rawMsg('starttime'), $date('starttime'), TableColumnType::Date, sortable: 'desc');
+$list->column('last_activity', I18n::rawMsg('last_activity'), $date('last_activity'), TableColumnType::Date, sortable: 'desc');
 
-foreach (['starttime', 'last_activity'] as $column) {
-    $list->setColumnFormat($column, 'custom', static fn (): string => Formatter::intlDateTime(
-        (string) $list->getValue($column),
-        IntlDateFormatter::SHORT,
-    ));
-}
-
-foreach (['user_id', 'ip', 'useragent', 'starttime', 'last_activity'] as $column) {
-    $list->setColumnSortable($column);
-}
-
-$fragment = new Fragment();
-$fragment->setVar('title', I18n::msg('session_caption'));
-$fragment->setVar('content', $list->get(), false);
-echo $fragment->parse('core/page/section.php');
+echo new Section(title: I18n::rawMsg('session_caption'), content: $list->render())->render();

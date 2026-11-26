@@ -3,7 +3,7 @@
 /**
  * The bundled documentation, rendered from the markdown files in `docs/`.
  *
- * @var Yakamara\YCom\YComAddon $this
+ * @var YComAddon $this
  */
 
 use Redaxo\Core\Backend\Controller;
@@ -12,8 +12,9 @@ use Redaxo\Core\Filesystem\File;
 use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Translation\I18n;
-use Redaxo\Core\Util\Markdown;
+use Redaxo\Core\Util\Markdown\Markdown;
 use Redaxo\Core\View\Fragment;
+use Yakamara\YCom\YComAddon;
 
 $mdFiles = [];
 foreach (glob($this->getPath('docs') . '/*.md') ?: [] as $file) {
@@ -46,10 +47,7 @@ if (null !== $page) {
     }
 }
 
-[$toc, $content] = Markdown::factory()->parseWithToc(File::require($mdFiles[$current]), 2, 3, [
-    Markdown::SOFT_LINE_BREAKS => false,
-    Markdown::HIGHLIGHT_PHP => true,
-]);
+[$toc, $content] = Markdown::factory()->parseWithToc(File::require($mdFiles[$current]), 2, 3, softLineBreaks: false, highlightPhp: true);
 
 $fragment = new Fragment();
 $fragment->setVar('content', $content, false);
@@ -57,6 +55,6 @@ $fragment->setVar('toc', $toc, false);
 $docs = $fragment->parse('core/page/docs.php');
 
 $fragment = new Fragment();
-$fragment->setVar('title', I18n::msg('package_help') . ' ', false);
+$fragment->setVar('title', $this->i18n('docs'), false);
 $fragment->setVar('body', $docs, false);
 echo $fragment->parse('core/page/section.php');

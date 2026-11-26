@@ -3,18 +3,19 @@
 /**
  * The ycom settings: which article does what, the login field, session and brute-force rules.
  *
- * @var Yakamara\YCom\YComAddon $this
+ * @var YComAddon $this
  */
 
 use Redaxo\Core\Filesystem\Url;
-use Redaxo\Core\Form\Select\Select;
+use Redaxo\Core\Form\Widget\ArticleInput;
+use Redaxo\Core\Form\Widget\SelectInput;
 use Redaxo\Core\Http\Request;
-use Redaxo\Core\RexVar\LinkVar;
 use Redaxo\Core\View\Fragment;
 use Redaxo\Core\View\Message;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Auth\AuthRules;
 use Yakamara\YCom\Config;
+use Yakamara\YCom\YComAddon;
 
 use function Redaxo\Core\View\escape;
 
@@ -31,6 +32,8 @@ $articleFields = [
         'article_id_logout' => [12, 'ycom_auth_config_id_logout', null],
         'article_id_register' => [13, 'ycom_auth_config_id_register', null],
         'article_id_password' => [14, 'ycom_auth_config_id_password', null],
+        'article_id_register_confirm' => [16, 'ycom_auth_config_id_register_confirm', 'ycom_auth_config_id_register_confirm_notice'],
+        'article_id_password_reset' => [17, 'ycom_auth_config_id_password_reset', 'ycom_auth_config_id_password_reset_notice'],
     ],
     'ycom_auth_config_extern' => [
         'article_id_jump_not_ok' => [15, 'ycom_auth_config_id_jump_not_ok', null],
@@ -60,39 +63,37 @@ if ('update' === Request::request('func', 'string', '')) {
     echo Message::success($this->i18n('ycom_auth_settings_updated'));
 }
 
-$selectLoginField = new Select();
-$selectLoginField->setName('login_field');
-$selectLoginField->setId('ycom-login-field');
-$selectLoginField->setAttribute('class', 'form-control selectpicker');
-$selectLoginField->setSize(1);
-foreach (['id', 'email', 'login'] as $field) {
-    $selectLoginField->addOption($field, $field);
-}
-$selectLoginField->setSelected((string) $this->getConfig('login_field'));
+$selectLoginField = new SelectInput(
+    'login_field',
+    ['id' => 'id', 'email' => 'email', 'login' => 'login'],
+    (string) $this->getConfig('login_field'),
+    id: 'ycom-login-field',
+);
 
-$selectAuthRules = new Select();
-$selectAuthRules->setId('ycom-auth-rule');
-$selectAuthRules->setName('auth_rule');
-$selectAuthRules->setAttribute('class', 'form-control selectpicker');
-$selectAuthRules->addOptions(new AuthRules()->getOptions());
-$selectAuthRules->setSelected((string) $this->getConfig('auth_rule'));
+$selectAuthRules = new SelectInput(
+    'auth_rule',
+    new AuthRules()->getOptions(),
+    (string) $this->getConfig('auth_rule'),
+    id: 'ycom-auth-rule',
+);
 
-$selectCookieTtl = new Select();
-$selectCookieTtl->setId('ycom-auth-cookie-ttl');
-$selectCookieTtl->setName('auth_cookie_ttl');
-$selectCookieTtl->setAttribute('class', 'form-control selectpicker');
-$selectCookieTtl->addOption($this->i18n('ycom_days', 0) . ' (' . $this->i18n('inactive') . ')', 0);
+$cookieTtls = [0 => $this->i18n('ycom_days', 0) . ' (' . $this->i18n('inactive') . ')'];
 foreach ([7, 14, 30, 90, 180, 360] as $days) {
-    $selectCookieTtl->addOption($this->i18n('ycom_days', $days), $days);
+    $cookieTtls[$days] = $this->i18n('ycom_days', $days);
 }
-$selectCookieTtl->setSelected((int) $this->getConfig('auth_cookie_ttl'));
+$selectCookieTtl = new SelectInput(
+    'auth_cookie_ttl',
+    $cookieTtls,
+    (string) (int) $this->getConfig('auth_cookie_ttl'),
+    id: 'ycom-auth-cookie-ttl',
+);
 
 /** Renders one label/field row. */
-$row = static function (string $label, string $field, ?string $notice = null, bool $last = false): string {
+$row = static function (string $for, string $label, string $field, ?string $notice = null): string {
     return '
-    <div class="row' . ($last ? '' : ' abstand') . '">
-        <div class="col-xs-12 col-sm-6">' . $label . '</div>
-        <div class="col-xs-12 col-sm-6">' . $field . ($notice ?? '') . '</div>
+    <div class="rex-field">
+        <label class="rex-field-label" for="' . $for . '">' . $label . '</label>
+        <div class="rex-field-control">' . $field . (null === $notice ? '' : '<p class="rex-field-note">' . $notice . '</p>') . '</div>
     </div>';
 };
 
@@ -104,19 +105,17 @@ foreach ($articleFields as $legend => $fields) {
     $content .= '<fieldset><legend>' . $this->i18n($legend) . '</legend>';
 
     if ('ycom_auth_config_forwarder' === $legend) {
-        $content .= '<div class="row abstand"><div class="col-xs-12"><p class="help-block">'
-            . $this->i18n('ycom_auth_howtoread_configvalues') . '</p></div></div>';
+        $content .= '<p class="rex-field-note">' . $this->i18n('ycom_auth_howtoread_configvalues') . '</p>';
     }
 
-    $keys = array_keys($fields);
     foreach ($fields as $key => [$widgetId, $labelKey, $noticeKey]) {
-        $notice = '<small>' . (null === $noticeKey ? '' : $this->i18n($noticeKey) . '<br />') . '[' . $key . ']</small>';
+        $notice = (null === $noticeKey ? '' : $this->i18n($noticeKey) . '<br />') . '[' . $key . ']';
 
         $content .= $row(
-            '<label for="REX_LINK_' . $widgetId . '_NAME">' . $this->i18n($labelKey) . '</label>',
-            LinkVar::getWidget($widgetId, $key, (int) $this->getConfig($key) ?: null),
+            'ycom-article-' . $widgetId,
+            $this->i18n($labelKey),
+            (string) new ArticleInput($key, 'ycom-article-' . $widgetId, (int) $this->getConfig($key) ?: null)->render(),
             $notice,
-            $key === end($keys),
         );
     }
 
@@ -127,37 +126,40 @@ $content .= '
     <fieldset>
         <legend>' . $this->i18n('ycom_auth_config_login_field') . '</legend>'
     . $row(
-        '<label for="ycom-login-field">' . $this->i18n('ycom_auth_config_login_field') . '</label>',
-        $selectLoginField->get(),
-        '<small>[login_field]</small>',
-        true,
+        'ycom-login-field',
+        $this->i18n('ycom_auth_config_login_field'),
+        $selectLoginField->render(),
+        '[login_field]',
     ) . '
     </fieldset>
 
     <fieldset>
         <legend>' . $this->i18n('ycom_auth_config_security') . '</legend>'
     . $row(
-        '<label for="ycom-auth-rule">' . $this->i18n('ycom_auth_config_auth_rules') . '</label>',
-        $selectAuthRules->get(),
-        '<small>[auth_rule]</small>',
+        'ycom-auth-rule',
+        $this->i18n('ycom_auth_config_auth_rules'),
+        $selectAuthRules->render(),
+        '[auth_rule]',
     )
     . $row(
-        '<label for="ycom-auth-cookie-ttl">' . $this->i18n('ycom_auth_config_auth_cookie_ttl') . '</label>',
-        $selectCookieTtl->get(),
-        '<small>' . $this->i18n('ycom_auth_config_auth_cookie_ttl_notice') . '<br />[auth_cookie_ttl]</small>',
+        'ycom-auth-cookie-ttl',
+        $this->i18n('ycom_auth_config_auth_cookie_ttl'),
+        $selectCookieTtl->render(),
+        $this->i18n('ycom_auth_config_auth_cookie_ttl_notice') . '<br />[auth_cookie_ttl]',
     )
     . $row(
-        '<label for="ycom-session-max">' . $this->i18n('ycom_auth_config_session_max_overall_duration') . '</label>',
-        '<input class="form-control" type="number" min="0" id="ycom-session-max" name="session_max_overall_duration" value="'
+        'ycom-session-max',
+        $this->i18n('ycom_auth_config_session_max_overall_duration'),
+        '<input class="rex-input" type="number" min="0" id="ycom-session-max" name="session_max_overall_duration" value="'
             . escape((string) $this->getConfig('session_max_overall_duration', 21600)) . '" />',
-        '<small>[session_max_overall_duration]</small>',
+        '[session_max_overall_duration]',
     )
     . $row(
-        '<label for="ycom-session-duration">' . $this->i18n('ycom_auth_config_session_duration') . '</label>',
-        '<input class="form-control" type="number" min="0" id="ycom-session-duration" name="session_duration" value="'
+        'ycom-session-duration',
+        $this->i18n('ycom_auth_config_session_duration'),
+        '<input class="rex-input" type="number" min="0" id="ycom-session-duration" name="session_duration" value="'
             . escape((string) $this->getConfig('session_duration', 3600)) . '" />',
-        '<small>[session_duration]</small>',
-        true,
+        '[session_duration]',
     ) . '
     </fieldset>';
 
@@ -167,11 +169,9 @@ foreach (Auth::getInjections() as $injection) {
 }
 
 $content .= '
-    <div class="row">
-        <div class="col-xs-12 col-sm-6 col-sm-push-6">
-            <button class="btn btn-save right" type="submit" name="config-submit" value="1">'
-                . $this->i18n('ycom_auth_config_save') . '</button>
-        </div>
+    <div class="rex-form-panel-footer">
+        <button class="rex-button rex-form-aligned" data-variant="success" type="submit" name="config-submit" value="1">'
+            . $this->i18n('ycom_auth_config_save') . '</button>
     </div>
 </form>';
 

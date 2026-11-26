@@ -6,7 +6,7 @@
  * Copied to `var/data/addons/ycom/oauth2.php` on install; edit that copy, not this template.
  * Every key is passed straight to League\OAuth2\Client\Provider\GenericProvider.
  *
- * Leave `redirectUri` empty at first: rendering the field with yform's debug output on then prints
+ * Leave `redirectUri` empty at first: opening the SSO page in dev mode (`REX_MODE=dev`) then prints
  * the URL to register with the provider.
  */
 

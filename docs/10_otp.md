@@ -1,54 +1,32 @@
-# OTP (OneTimePassword) Authentifizierung (2FA)
+# 2FA (Zwei-Faktor-Authentifizierung)
 
-## Allgemeine Konfiguration
-
-Zunächst muss die Konfiguration in den YCom Einstellungen vorgenommen werden. Die entsprechenden Artikel für das OTP Setup und die OTP Überprüfung müssen angelegt werden und über die YCom Permission nur für eingeloggte User verfügbar gemacht werden.
-
-## Benötigte Artikel
-
-Es wird 1 REDAXO Artikel benötigt. Dieser führt das initale SetUp und auch die Verifizierung durch. Dieser Artikel muss in der Einstellungseite verlinkt sein
-
-### Artikel für das OTP Setup
-
-Im OTP Artikel das YForm Builder Modul verwenden und diesen YFormCode einsetzen. Rechte müssen auf "Zugriff für eingeloggte User" gesetzt sein.
-
-```
-ycom_auth_otp|setup
-```
-
-## Einleitung
-
-Die 2-Faktor-Authentifizierung (2FA) ist eine zusätzliche Sicherheitsebene für Ihr Konto. Sie schützt Ihr Konto vor unbefugtem Zugriff, selbst wenn Ihr Passwort kompromittiert wurde.
-
-Die 2FA ist eine Authentifizierungsmethode, bei der zwei verschiedene Faktoren verwendet werden, um die Identität einer Person zu bestätigen. 
-
-Hier werden 2 Möglichkeiten angeboten.
-
-* One Time Passwort über E-Mail.
-* One Time Passwort über (Google) Authenticator.
-
-Die 2FA ist eine der besten Möglichkeiten, um Ihr Konto zu schützen, da sie sicherstellt, dass nur Sie auf Ihr Konto zugreifen können, selbst wenn jemand Ihr Passwort kennt.
+Zusätzlich zum Passwort fragt ycom einen Einmalcode ab, entweder aus einer Authenticator-App (TOTP)
+oder per E-Mail.
 
 ## Einrichtung
 
-Die 2FA kann in Ihrem Konto aktiviert werden. Dazu müssen Sie sich zunächst anmelden und die 2FA in den Einstellungen aktivieren. Anschließend müssen Sie einen Sicherheitsschlüssel hinzufügen, der zur Authentifizierung verwendet wird.
+1. Einen Artikel anlegen (Recht: nur angemeldete) und darauf das Formular
+   **Zwei-Faktor-Authentifizierung** (`ycom_otp`) setzen.
+2. Den Artikel unter ycom → Einstellungen als OTP-Artikel (`otp_article_id`) eintragen. Ohne ihn ist
+   OTP komplett aus.
+3. Festlegen:
+   - `otp_auth_enforce`: `disabled` – nur wer OTP selbst eingerichtet hat, muss den Code eingeben;
+     `all` – jeder angemeldete Benutzer muss OTP einrichten.
+   - `otp_auth_option`: `all`, `totp_only` oder `email_only`.
+   - `otp_auth_email_period`: Gültigkeit eines E-Mail-Codes in Sekunden (Standard 300).
 
-Die 2FA kann auf verschiedene Arten aktiviert werden, z.B. durch die Eingabe eines Codes, der per SMS oder E-Mail gesendet wird, oder durch die Verwendung einer Authentifizierungs-App wie Google Authenticator oder Authy.
+## Ablauf
 
-## Verwendung
+- **Einrichten:** Auf dem OTP-Artikel wählt der Benutzer die Methode. Bei TOTP erscheint ein QR-Code
+  für die App, bei E-Mail kommt ein Code. Mit einem gültigen Code ist OTP aktiv.
+- **Anmelden:** Nach dem Passwort schickt die Injection *OTP* jede Seite auf den OTP-Artikel, bis diese
+  Sitzung den Code eingegeben hat. Nach 10 Fehlversuchen wird die Eingabe kurz gesperrt.
+- **Abschalten:** Auf demselben Artikel, solange OTP aktiv ist.
 
-Nachdem die 2FA aktiviert wurde, müssen Sie sich bei jedem Anmeldeversuch zusätzlich zur Eingabe Ihres Passworts auch mit einem Sicherheitsschlüssel authentifizieren. Dies kann z.B. durch die Eingabe eines Codes aus der Authentifizierungs-App erfolgen.
+Den Stand je Benutzer zeigt das Backend im Feld *OTP-Konfiguration* („eingerichtet (totp)“). Das Geheimnis
+selbst wird nie angezeigt.
 
-Die 2FA bietet eine zusätzliche Sicherheitsebene für Ihr Konto und schützt es vor unbefugtem Zugriff. Wir empfehlen daher, die 2FA zu aktivieren, um Ihr Konto zu schützen.
+## E-Mail mit dem Code
 
-## Umsetzung in REDAXO
-
-In REDAXO kann die 2FA z.B. mit dem AddOn YCom umgesetzt werden. Dazu müssen Sie zunächst die 2FA in den Einstellungen von YCom aktivieren und einen Sicherheitsschlüssel hinzufügen. Anschließend müssen Sie sich bei jedem Anmeldeversuch zusätzlich zur Eingabe Ihres Passworts auch mit einem Sicherheitsschlüssel authentifizieren.
-
-Die 2FA bietet eine zusätzliche Sicherheitsebene für Ihr REDAXO-Konto und schützt es vor unbefugtem Zugriff. Wir empfehlen daher, die 2FA zu aktivieren, um Ihr Konto zu schützen.
-
-## E-Mail Template
-
-Standardmäßig wird eine vorbereitete E-Mail mit festem Text verschickt. 
-
-Es kann aber ein eigenes YForm-Template für die 2FA verwendet. Mit dem Key ```ycom_otp_code_template``` kann ein eigenes Template gesetzt wird. Folgende Werte sind verfügbar: ```name, email, firstname, code```.
+Vorlage `mail/otp.php`, ersetzbar über `Mail::override(Mail::OTP, $datei)`, siehe *Tokens und Mails*.
+Die Vorlage bekommt `$vars['user']` und `$vars['code']`.

@@ -2,14 +2,14 @@
 
 namespace Yakamara\YCom\Auth;
 
-use DateTime;
+use DateTimeInterface;
 use Redaxo\Core\Exception\RuntimeException;
 use Redaxo\Core\Translation\I18n;
 use Yakamara\YCom\User;
 
 use function array_key_exists;
-use function date;
 use function sprintf;
+use function time;
 
 /**
  * Brute-force protection: what happens after N failed logins for one account.
@@ -67,9 +67,7 @@ final class AuthRules
         ];
     }
 
-    /**
-     * Whether this user may attempt a login right now.
-     */
+    /** Whether this user may attempt a login right now. */
     public function check(User $user, string $ruleName = self::DEFAULT_RULE): bool
     {
         if (!array_key_exists($ruleName, $this->rules)) {
@@ -77,7 +75,7 @@ final class AuthRules
         }
 
         $rule = $this->rules[$ruleName];
-        $loginTries = (int) $user->getValue('login_tries');
+        $loginTries = (int) $user->get('login_tries');
 
         switch ($rule['trigger']) {
             case 'none':
@@ -106,24 +104,20 @@ final class AuthRules
     private function deactivate(User $user): bool
     {
         $user->increaseLoginTries();
-        $user->setValue('status', User::STATUS_INACTIVE_LOGINS);
-        $user->save();
+        $user->updateColumns(['status' => (string) User::STATUS_INACTIVE_LOGINS]);
 
         return false;
     }
 
     private function isPauseOver(User $user, int $seconds): bool
     {
-        $lastTry = (string) $user->getValue('last_login_try_time');
+        $lastTry = $user->get('last_login_try_time');
 
-        if ('' === $lastTry) {
+        if (!$lastTry instanceof DateTimeInterface) {
             return true;
         }
 
-        $lastLoginTryDate = new DateTime($lastTry);
-        $lastLoginTryDate->modify('+' . $seconds . ' seconds');
-
-        return date('YmdHis') >= $lastLoginTryDate->format('YmdHis');
+        return time() >= $lastTry->getTimestamp() + $seconds;
     }
 
     /** @return array<string, string> */

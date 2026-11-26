@@ -1,53 +1,52 @@
 # Navigationen
 
-## Benutzung der REDAXO Navigation
+## Core-Navigation mit Rechteprüfung
 
-Damit die Userberechtigungen in der Navigation berücksichtigt werden muss die REDAXO Klasse \Redaxo\Core\View\Navigation::factory ergänzt werden.
+Die Core-Navigation zeigt von sich aus alle Online-Kategorien. Mit einem Callback lässt sie nur die
+Kategorien stehen, die der aktuelle Besucher sehen darf:
 
 ```php
-$nav = \Redaxo\Core\View\Navigation::factory();
-$nav->addCallback('\Yakamara\YCom\Auth\Auth::articleIsPermitted');
-$nav->show(0, 1, TRUE, TRUE);
+use Redaxo\Core\View\Navigation;
+use Yakamara\YCom\Auth\Auth;
+
+$nav = Navigation::factory();
+$nav->addCallback(Auth::articleIsPermitted(...));
+echo $nav->get(0, 2, true, true);
 ```
 
-> **Hinweis:** Die Ausgabe der Navigation kann angepasst und um Parameter erweitert werden. Details siehe in der Doku: <https://redaxo.org/doku/master/navigationen.>
+`Auth::articleIsPermitted()` wertet `ycom_auth_type` samt Vererbung und die Gruppen aus. Dieselbe Prüfung
+steckt hinter `$article->isPermitted()` und `$category->isPermitted()` – ycom hängt sich an
+`ART_IS_PERMITTED` und `CAT_IS_PERMITTED`. Wer die Navigation selbst baut, filtert also einfach mit
+`isPermitted()`. Die Core-Navigation listet nur Kategorien; Artikel innerhalb einer Kategorie (etwa
+Login oder Profil) holt man bei Bedarf mit `$category->getArticles(true)` dazu.
 
-## Meta-User-Navigation
+## Benutzer-Navigation
 
-Beispiel für die Entwicklung einer Meta-User-Navigation:
+Anmelden/Registrieren bzw. Profil/Abmelden, je nach Zustand:
 
 ```php
-$login_article_id = \Yakamara\YCom\Config::get('article_id_login');
-$logout_article_id = \Yakamara\YCom\Config::get('article_id_logout');
+use Redaxo\Core\Filesystem\Url;
+use Yakamara\YCom\Auth\Auth;
+use Yakamara\YCom\Config;
 
-// TODO: please change
-$profile_article_id = 1;
-$register_article_id = 1;
+use function Redaxo\Core\View\escape;
 
-$ycom_user = \Yakamara\YCom\Auth\Auth::getUser();
-if ($ycom_user) {
-    echo '
-  <div class="usernavi">
-   <ul>
-    <li class="login">
-     <a href="'. \Redaxo\Core\Filesystem\Url::article($profile_article_id) .'" title="{{ Profile }}" ><span>{{ Profile }}</span></a>
-    </li>
-          <li class="registrierung">
-     <a href="'. \Redaxo\Core\Filesystem\Url::article($logout_article_id) .'" title="{{ Logout }}"><span>'.$ycom_user->getValue('firstname').' '.$ycom_user->getValue('name').' - {{ Logout }}</span></a>
-          </li>
-      </ul>
-  </div>';
+$link = static fn (string $key, string $label): string => (int) Config::get($key) > 0
+    ? '<li><a href="' . escape(Url::article((int) Config::get($key))) . '">' . escape($label) . '</a></li>'
+    : '';
+
+$user = Auth::getUser();
+
+echo '<ul class="usernavi">';
+if (null !== $user) {
+    echo '<li>' . escape(trim($user->get('firstname') . ' ' . $user->get('name'))) . '</li>';
+    echo $link('article_id_jump_ok', 'Mein Bereich');
+    echo $link('article_id_logout', 'Abmelden');
 } else {
-    echo '
-  <div class="usernavi">
-   <ul>
-    <li class="login">
-     <a href="'. \Redaxo\Core\Filesystem\Url::article($login_article_id) .'" title="{{ Login }}"><span>{{ Login }}</span></a>
-    </li>
-          <li class="registrierung">
-     <a href="'. \Redaxo\Core\Filesystem\Url::article($register_article_id) .'" title="{{ Registrierung }}"><span>{{ Register }}</span></a>
-          </li>
-      </ul>
-  </div>';
+    echo $link('article_id_login', 'Anmelden');
+    echo $link('article_id_register', 'Registrieren');
 }
+echo '</ul>';
 ```
+
+Für eine Profil-Seite gibt es keinen eigenen Config-Key; deren Artikel-ID trägst du selbst ein.

@@ -1,72 +1,55 @@
 # Medienschutz
 
-Der Medienschutz schützt Medien des Medienpools, sodass diese im Frontend nur unter bestimmten Vorraussetzungen aufgerufen werden können, bspw. nur im eingeloggten Zustand und nur für bestimmte YCom-Gruppen.
+Der Medienschutz liefert Dateien aus dem Medienpool im Frontend nur noch aus, wenn der Besucher sie
+sehen darf – etwa nur angemeldet oder nur für bestimmte Gruppen.
 
-ycom prüft dazu bei jeder Auslieferung über den Media Manager die Rechte der Datei. 
+Dazu müssen alle Medienaufrufe über den Media Manager laufen. YRewrite leitet `/media/…` per
+`.htaccess` dorthin; ycom prüft dort vor der Auslieferung die Rechte der Datei.
 
-> **Technische Erläuterung:** Anstelle eines direkten Aufrufs, bspw. `/media/meine_-_datei.pdf` werden die Aufrufe durch eine `.htaccess`-Regel über den **Media Manager** geleitet. Dort sorgt ein Authentifzierungs-Effekt dafür, dass die Berechtigungen des Besuchers überprüft werden und ggf die Auslieferung verweigert wird.
-
-> **Achtung:** Sofern man als Redakteur/Administrator im REDAXO-Backend eingeloggt ist, hat man immer Zugriff zu allen Medien. Daher empfehlen deswegen bei Tests immer darauf achten, dass man im Backend ausgeloggt ist.
+> Wer im Backend angemeldet ist, sieht immer alle Dateien. Zum Testen im Backend abmelden oder einen
+> anderen Browser nehmen.
 
 ## Einrichtung
 
-1. Das Addon `YRewrite` installieren, aktivieren und das Setup ausführen
-2. Unter `Community` &rsaquo; `Medienschutz` den Medienschutz auf „aktiv" stellen
-3. Im Medienpool den Dateien entsprechende Rechte geben.
+1. YRewrite-Setup ausführen, damit die `.htaccess` die Media-Regel enthält.
+2. Unter **ycom → Medienschutz** den Schutz aktivieren (Config `media_auth = 1`) und festlegen, was bei
+   fehlendem Recht passiert (`media_auth_rule`): Fehlerstatus senden oder auf die Login-Seite leiten.
+3. Im Medienpool je Datei das Recht setzen: „für alle“ oder „nur angemeldete“, optional mit Gruppen.
 
-## optional: Mediendateien nach Upload schützen
+Die Rechte stehen in `rex_media` (`ycom_auth_type` 0/1, `ycom_group_type`, `ycom_groups`).
 
-Nutze den EP `MEDIA_ADDED`, um Medienuploads in eine bestimmte Kategorie standardmäßig zu schützen. Anbei ein Beispiel, das man an seine eigenen Anforderungen anpassen kann.
-
-In die `boot.php` deines Addons oder des Project-Addons notieren:
+## Im Code prüfen
 
 ```php
-if (\Redaxo\Core\Core::isBackend() && \Redaxo\Core\Core::getUser()) {
-    \Redaxo\Core\ExtensionPoint\Extension::register('MEDIA_ADDED', ['project','media_added'], \Redaxo\Core\ExtensionPoint\Extension::LATE);
-}
+use Yakamara\YCom\MediaAuth\MediaAuth;
+
+MediaAuth::checkPerm('vertrag.pdf');                               // mit Backend-Ausnahme
+MediaAuth::checkFrontendPerm(Redaxo\Core\MediaPool\Media::get('vertrag.pdf'));   // Media muss existieren
 ```
 
-In deinem Addon-Code oder Project-Addon notieren, hier: `lib/project.php`:
+Auch `$media->isPermitted()` berücksichtigt den Schutz (Extension Point `MEDIA_IS_PERMITTED`), wenn er
+aktiv ist.
+
+## Neue Dateien automatisch schützen
 
 ```php
-<?php
-class project
-{
-    public static function media_added($ep)
-    {
-        $mediafile = &$ep->getParams();
-        $media = \Redaxo\Core\MediaPool\Media::get($mediafile['filename']);
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\ExtensionPoint\Extension;
+use Redaxo\Core\ExtensionPoint\ExtensionPoint;
 
-        if ($media->getCategory()->getId() == 1 || $media->getCategory()->getParent()->getId() == 1) {
-            $sql = \Redaxo\Core\Database\Sql::factory();
-            $sql->setWhere('filename="'.$mediafile['filename'].'"');
-            $sql->setTable(\Redaxo\Core\Core::getTablePrefix() . 'media');
-            $sql->setValue('ycom_auth_type', 1);
-            $sql->update();
-        }
-        $media = \Redaxo\Core\MediaPool\Media::get($mediafile['filename']);
+Extension::register('MEDIA_ADDED', static function (ExtensionPoint $ep): void {
+    if (5 !== (int) $ep->getParam('category_id')) {
+        return;
     }
-}
+    Sql::factory()->setTable('rex_media')
+        ->setWhere(['filename' => (string) $ep->getParam('filename')])
+        ->setValue('ycom_auth_type', 1)
+        ->update();
+});
 ```
 
 ## Fehlerbehebung
 
-* **Das Schützen der Datei funktioniert nicht**: Sicherstellen, dass YRewrite installiert ist, aktiviert ist und die `.htaccess` im Hauptverzeichnis folgende Zeile enthält: 
-`RewriteRule ^media/(.*) %{ENV:BASE}/index.php?rex_media_type=default&rex_media_file=$1&%{QUERY_STRING} [B]`
-
-* **Bestimmte Dateitypen werden im Frontend nicht mehr korrekt dargestellt / heruntergeladen**: Bitte hier melden: [YRewrite GitHub](https://github.com/yakamara/redaxo_yrewrite/issues/235)
-
-
-## Überprüfung von Medien, welche im MediaManager einen eigene Pfad haben
-
-```
-\Redaxo\Core\ExtensionPoint\Extension::register(['MEDIA_MANAGER_BEFORE_SEND'], function (rex_extension_point $ep) {
-    /** @var rex_media_manager $mm */
-    $mm = $ep->getSubject();
-    $originalMediaPath = dirname($mm->getMedia()->getSourcePath());
-    $deinPfad = '.../testbilder/';
-    if ($originalMediaPath == $deinPfad) {
-        // eigene überprüfung
-    }
-}, \Redaxo\Core\ExtensionPoint\Extension::EARLY);
-```
+- **Dateien sind trotz Schutz erreichbar:** Prüfen, ob `/media/datei.pdf` wirklich über den Media
+  Manager läuft (YRewrite-`.htaccess`) und ob du im Backend angemeldet bist.
+- **Eigene Pfade:** Dateien, die nicht über `/media/` ausgeliefert werden, prüft ycom nicht.

@@ -2,7 +2,6 @@
 
 namespace Yakamara\YCom\Auth\Otp;
 
-use Redaxo\Core\Core;
 use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Exception\RuntimeException;
 use Yakamara\YCom\Auth\Auth;
@@ -41,7 +40,7 @@ final class PasswordConfig
 
     public static function forUser(User $user): self
     {
-        return self::fromJson((string) $user->getValue('otp_config'), $user);
+        return self::fromJson((string) $user->get('otp_config'), $user);
     }
 
     /**
@@ -51,8 +50,8 @@ final class PasswordConfig
     public static function loadFromDb(MethodInterface $method, User $user): self
     {
         $sql = Sql::factory();
-        $sql->setTable(Core::getTable('ycom_user'));
-        $sql->setWhere(['id' => $user->getId()]);
+        $sql->setTable('rex_ycom_user');
+        $sql->setWhere(['id' => $user->id]);
         $sql->select();
 
         $config = self::fromJson((string) $sql->getValue('otp_config'), $user);
@@ -140,17 +139,19 @@ final class PasswordConfig
     {
         // REDAXO 5 printed a debug_print_backtrace() here on every save, which leaked file paths
         // into the OTP setup page of the live frontend.
+        $json = (string) json_encode([
+            'provisioningUri' => $this->provisioningUri,
+            'method' => $this->method,
+            'enabled' => $this->enabled,
+        ]);
+
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user'))
-            ->setWhere(['id' => $this->user->getId()])
-            ->setValue('otp_config', (string) json_encode([
-                'provisioningUri' => $this->provisioningUri,
-                'method' => $this->method,
-                'enabled' => $this->enabled,
-            ]))
+            ->setTable('rex_ycom_user')
+            ->setWhere(['id' => $this->user->id])
+            ->setValue('otp_config', $json)
             ->update();
 
-        // The dataset cache still holds the previous JSON.
-        $this->user->invalidateData();
+        // Keep the loaded record in line with the row.
+        $this->user->set('otp_config', $json);
     }
 }

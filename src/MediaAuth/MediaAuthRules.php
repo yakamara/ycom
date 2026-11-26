@@ -59,9 +59,7 @@ final class MediaAuthRules
         ];
     }
 
-    /**
-     * Applies the configured rule and ends the request.
-     */
+    /** Applies the configured rule and ends the request. */
     public function check(?string $ruleName): never
     {
         if (!array_key_exists($ruleName ?? '', $this->rules)) {

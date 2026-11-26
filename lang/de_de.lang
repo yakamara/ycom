@@ -67,10 +67,10 @@ ycom_docs_passwords = Passwörter
 ycom_docs_settings = Einstellungen
 ycom_docs_extern_auth = Externe Authentifizierung
 ycom_docs_media_auth = Medienschutz
-ycom_docs_login_logout_profile_register = Login/Logout/Profile/Registrierung
+ycom_docs_forms = Formulare
 docs = Dokumentation
-ycom_docs_tricks = Tricks
-ycom_docs_user_groups = User und Gruppen auslesen
+ycom_docs_own_forms = Eigene Formulare
+ycom_docs_user_groups = Benutzer und Gruppen
 ycom_docs = Dokumentation
 ycom_docs_otp = 2FA (Zwei-Faktor-Authentifizierung)
 
@@ -88,7 +88,7 @@ ycom_user_log_type = Type
 ycom_user_log_params = Params
 ycom_user_log_ip = IP
 
-ycom_docs_status_examples = Status Beispiele
+ycom_docs_extension_points = Extension Points und Injections
 
 # ----- auth (REDAXO 5: plugin ycom/auth)
 ycom_auth_title = Authentifizierung
@@ -206,7 +206,7 @@ ycom_hash = Hash
 ycom_expiredate = Läuft ab am
 ycom_token_removed = Token wurde entfernt
 ycom_token_caption = Liste aller offenen Tokens
-ycom_docs_tokens = Tokens
+ycom_docs_tokens = Tokens und Mails
 
 # ----- group (REDAXO 5: plugin ycom/group)
 
@@ -327,3 +327,68 @@ ycom_auth_oauth2_error_code = Der Autorisierungscode konnte nicht eingelöst wer
 ycom_auth_oauth2_error_access_expired = Der Zugriffstoken ist bereits abgelaufen.
 ycom_auth_oauth2_error_settings = Die OAuth2-Konfiguration ist unvollständig.
 ycom_auth_oauth2_redirect_uri_hint = Diese Redirect-URI beim OAuth2-Anbieter hinterlegen und in oauth2.php als redirectUri eintragen:
+
+# Formulare (ycom 5 / yform 6)
+ycom_form_login = Anmeldung
+ycom_form_logout = Abmeldung
+ycom_form_profile = Profil bearbeiten
+ycom_form_password_change = Passwort ändern
+ycom_form_register = Registrierung
+ycom_form_register_confirm = Registrierung bestätigen
+ycom_form_password_forgotten = Passwort vergessen
+ycom_form_password_reset = Passwort zurücksetzen
+ycom_form_otp = Zwei-Faktor-Authentifizierung
+ycom_form_sso = Single Sign-on
+ycom_form_email = E-Mail
+ycom_form_email_repeat = E-Mail bestätigen
+ycom_form_email_mismatch = Bitte geben Sie zweimal dieselbe E-Mail-Adresse ein.
+ycom_form_login_name = Login
+ycom_form_firstname = Vorname
+ycom_form_name = Nachname
+ycom_form_password = Passwort
+ycom_form_password_old = Aktuelles Passwort
+ycom_form_password_new = Neues Passwort
+ycom_form_password_repeat = Passwort bestätigen
+ycom_form_password_mismatch = Bitte geben Sie zweimal dasselbe Passwort ein.
+ycom_form_password_old_wrong = Das aktuelle Passwort ist nicht korrekt.
+ycom_form_stay = Angemeldet bleiben
+ycom_form_termsofuse = Ich habe die Nutzungsbedingungen gelesen und akzeptiere sie.
+ycom_form_login_submit = Anmelden
+ycom_form_login_failed = Die Anmeldung ist fehlgeschlagen. Bitte prüfen Sie Login und Passwort.
+ycom_form_login_already = Sie sind bereits angemeldet.
+ycom_form_login_required = Bitte melden Sie sich zuerst an.
+ycom_form_logout_done = Sie sind abgemeldet.
+ycom_form_profile_submit = Profil speichern
+ycom_form_profile_saved = Ihre Profildaten wurden gespeichert.
+ycom_form_password_change_submit = Passwort ändern
+ycom_form_password_changed = Ihr Passwort wurde geändert.
+ycom_form_register_access = Zugangsdaten
+ycom_form_register_person = Angaben zur Person
+ycom_form_register_submit = Registrieren
+ycom_form_register_sent = Wir haben Ihnen eine E-Mail geschickt. Bitte bestätigen Sie darin Ihre Registrierung.
+ycom_form_register_confirm_submit = Registrierung abschließen
+ycom_form_password_forgotten_submit = Link anfordern
+ycom_form_password_forgotten_sent = Falls es zu dieser E-Mail-Adresse einen Zugang gibt, haben wir einen Link zum Zurücksetzen des Passworts geschickt.
+ycom_form_password_reset_submit = Anmelden und neues Passwort vergeben
+ycom_form_token_invalid = Der Link ist ungültig oder abgelaufen.
+ycom_form_otp_submit = Bestätigen
+
+ycom_mail_salutation = Hallo {0},
+ycom_mail_ignore = Wenn Sie diese E-Mail nicht angefordert haben, können Sie sie ignorieren.
+ycom_mail_register_subject = Registrierung bestätigen – {0}
+ycom_mail_register_text = bitte bestätigen Sie Ihre Registrierung über den folgenden Link.
+ycom_mail_register_link = Registrierung bestätigen
+ycom_mail_password_reset_subject = Passwort zurücksetzen – {0}
+ycom_mail_password_reset_text = über den folgenden Link melden Sie sich an und vergeben ein neues Passwort. Der Link ist eine Stunde gültig.
+ycom_mail_password_reset_link = Neues Passwort vergeben
+ycom_mail_otp_subject = Ihr Anmeldecode – {0}
+ycom_mail_otp_text = Ihr Code für die Zwei-Faktor-Authentifizierung:
+
+ycom_otp_state_enabled = eingerichtet ({0})
+ycom_otp_state_disabled = nicht eingerichtet
+ycom_user_tab_account = Zugang
+ycom_user_tab_state = Status
+ycom_auth_config_id_register_confirm = Registrierung bestätigen
+ycom_auth_config_id_register_confirm_notice = Ziel des Links in der Registrierungs-Mail (Formular „Registrierung bestätigen“)
+ycom_auth_config_id_password_reset = Passwort zurücksetzen
+ycom_auth_config_id_password_reset_notice = Ziel des Links in der Passwort-vergessen-Mail (Formular „Passwort zurücksetzen“)

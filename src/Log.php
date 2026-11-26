@@ -6,7 +6,6 @@ use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Filesystem\Path;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Log\LogFile;
-use Yakamara\YForm\Manager\Dataset;
 
 use function is_string;
 use function json_encode;
@@ -67,8 +66,7 @@ final class Log
     public static function isActive(): bool
     {
         if (null === self::$active) {
-            $addon = Addon::get('ycom');
-            self::$active = null !== $addon && $addon->isActivated() && 1 === (int) $addon->getConfig('log');
+            self::$active = 1 === (int) Addon::require('ycom')->getConfig('log');
         }
 
         return self::$active;
@@ -85,10 +83,10 @@ final class Log
     }
 
     /**
-     * @param User|Dataset|string $user a user object, or a bare login/id when no user could be resolved
+     * @param User|string $user a user object, or a bare login/id when no user could be resolved
      * @param array<int|string, mixed> $params
      */
-    public static function log(User|Dataset|string $user, string $type = '', array $params = []): void
+    public static function log(User|string $user, string $type = '', array $params = []): void
     {
         if (!self::isActive()) {
             return;
@@ -105,9 +103,9 @@ final class Log
         $login = '';
         if (is_string($user)) {
             $login = $user;
-        } elseif ($user->exists()) {
-            $id = (string) $user->getId();
-            $login = (string) $user->getValue('login');
+        } elseif (null !== $user->id) {
+            $id = (string) $user->id;
+            $login = (string) $user->get('login');
         }
 
         LogFile::factory(self::logFile(), self::MAX_FILE_SIZE)->add([

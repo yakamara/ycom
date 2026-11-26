@@ -2,12 +2,15 @@
 
 namespace Yakamara\YCom\Auth\Injection;
 
+use Yakamara\YCom\Auth\Auth;
+use Yakamara\YCom\YComAddon;
+
 /**
  * A step the auth flow can force a logged-in user through before letting them go anywhere else —
  * accepting new terms of use, changing an expired password, passing an OTP challenge.
  *
- * Injections are registered in {@see \Yakamara\YCom\YComAddon::boot()} with a level that determines
- * the order they are asked in; {@see \Yakamara\YCom\Auth\Auth::init()} walks them on every frontend
+ * Injections are registered in {@see YComAddon::boot()} with a level that determines
+ * the order they are asked in; {@see Auth::init()} walks them on every frontend
  * request.
  */
 abstract class AbstractInjection

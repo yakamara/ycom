@@ -2,6 +2,8 @@
 
 namespace Yakamara\YCom\Auth;
 
+use Closure;
+use DateTimeImmutable;
 use Redaxo\Core\Content\Article;
 use Redaxo\Core\Content\Category;
 use Redaxo\Core\Core;
@@ -12,17 +14,21 @@ use Redaxo\Core\ExtensionPoint\ExtensionPoint;
 use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Http\Response;
+use Redaxo\Core\Http\Session;
 use Redaxo\Core\Security\Login;
 use Redaxo\Core\Util\Type;
+use Symfony\Component\HttpFoundation\Session\Attribute\AttributeBagInterface;
 use Throwable;
 use Yakamara\YCom\Auth\Injection\AbstractInjection;
 use Yakamara\YCom\Config;
 use Yakamara\YCom\Log;
+use Yakamara\YCom\Table\UserTable;
 use Yakamara\YCom\User;
-use Yakamara\YForm\Manager\Query;
+use Yakamara\YForm\Data\Query;
 use Yakamara\YRewrite\YRewrite;
 
 use function array_key_exists;
+use function assert;
 use function count;
 use function in_array;
 use function is_array;
@@ -33,7 +39,6 @@ use function session_id;
 use function str_contains;
 use function strlen;
 use function substr;
-use function time;
 
 /**
  * Frontend authentication: session/cookie login, page permissions and the injection chain.
@@ -95,7 +100,7 @@ final class Auth
             'loginName' => '',
             'loginPassword' => '',
             'ignorePassword' => true,
-            'filter' => ['status > 0'],
+            'filter' => self::activeUsers(...),
         ];
 
         $loginStatus = self::login($params);
@@ -177,8 +182,10 @@ final class Auth
     /**
      * Checks the credentials in `$params` and returns one of the `STATUS_*` constants.
      *
+     * `filter` restricts the users that may log in; without it every user matches, whatever the status.
+     *
      * @param array{
-     *     filter: array<string>|string,
+     *     filter?: (Closure(Query): void)|null,
      *     loginName: string,
      *     loginPassword: string,
      *     ignorePassword: bool,
@@ -188,16 +195,12 @@ final class Auth
     public static function login(array $params): int
     {
         $filter = static function (Query $query) use ($params): void {
-            if (is_array($params['filter'])) {
-                foreach ($params['filter'] as $where) {
-                    $query->whereRaw($where);
-                }
-            } elseif ('' !== $params['filter']) {
-                $query->whereRaw($params['filter']);
+            if (($params['filter'] ?? null) instanceof Closure) {
+                ($params['filter'])($query);
             }
         };
 
-        Login::startSession();
+        Session::start();
 
         $loginStatus = self::STATUS_NOT_LOGGED_IN;
         $loginFieldName = (string) Config::get('login_field', 'email');
@@ -210,7 +213,7 @@ final class Auth
             try {
                 $loginStatus = self::STATUS_HAS_LOGGED_IN;
 
-                $userQuery = User::query()->where($loginFieldName, $params['loginName']);
+                $userQuery = UserTable::query()->where($loginFieldName, $params['loginName']);
                 $filter($userQuery);
                 $loginUsers = $userQuery->find();
 
@@ -218,24 +221,22 @@ final class Auth
                     throw new RuntimeException('Login failed');
                 }
 
-                /** @var User $loginUser */
-                $loginUser = $loginUsers[0];
+                $loginUser = $loginUsers->first();
+                assert($loginUser instanceof User);
 
                 $authRuleConfig = (string) (Config::get('auth_rule') ?? 'login_try_5_pause');
                 if (!new AuthRules()->check($loginUser, $authRuleConfig)) {
                     throw new RuntimeException('Login failed - Auth Rules');
                 }
 
-                $loginUser->setValue('last_login_try_time', Sql::datetime(time()));
+                $loginUser->updateColumns(['last_login_try_time' => new DateTimeImmutable()]);
 
                 if (
                     $params['ignorePassword']
-                    || ('' !== $params['loginPassword'] && self::checkPassword($params['loginPassword'], $loginUser->getId()))
+                    || $loginUser->verifyPassword($params['loginPassword'])
                 ) {
                     $me = $loginUser;
-                    $me
-                        ->setValue('last_login_time', Sql::datetime(time()))
-                        ->setValue('login_tries', 0);
+                    $me->markLoggedIn();
 
                     $me = Extension::dispatch(new ExtensionPoint('YCOM_AUTH_LOGIN_SUCCESS', $me, []));
 
@@ -254,7 +255,7 @@ final class Auth
                         'stayloggedin' => $params['loginStay'] ? 'yes' : '-',
                     ]);
                 } else {
-                    $loginUser->increaseLoginTries()->save();
+                    $loginUser->increaseLoginTries();
                     throw new RuntimeException('Login failed - password wrong, not set or not ignored');
                 }
             } catch (Throwable $e) {
@@ -275,7 +276,7 @@ final class Auth
         // ----- login via session
         if (null !== $sessionUserId) {
             try {
-                $userQuery = User::query()->where('id', $sessionUserId);
+                $userQuery = UserTable::query()->where('id', (int) $sessionUserId);
                 $filter($userQuery);
                 $loginUsers = $userQuery->find();
 
@@ -286,15 +287,15 @@ final class Auth
                 UserSession::clearExpiredSessions();
 
                 $stillKnown = Sql::factory()->getArray(
-                    'SELECT 1 FROM ' . Core::getTable('ycom_user_session') . ' WHERE session_id = ?',
+                    'SELECT 1 FROM rex_ycom_user_session WHERE session_id = ?',
                     [session_id()],
                 );
                 if (1 > count($stillKnown)) {
                     throw new RuntimeException('session expired or missing');
                 }
 
-                /** @var User $me */
-                $me = $loginUsers[0];
+                $me = $loginUsers->first();
+                assert($me instanceof User);
                 self::setUser($me);
                 $loginStatus = self::STATUS_IS_LOGGED_IN;
             } catch (Throwable $e) {
@@ -312,7 +313,7 @@ final class Auth
         if (null !== $cookieKey && null === $me) {
             try {
                 $cookieUser = Sql::factory()->setQuery(
-                    'SELECT user_id FROM ' . Core::getTable('ycom_user_session') . ' WHERE cookie_key = ?',
+                    'SELECT user_id FROM rex_ycom_user_session WHERE cookie_key = ?',
                     [$cookieKey],
                 );
 
@@ -320,7 +321,7 @@ final class Auth
                     throw new RuntimeException('cookie key not found');
                 }
 
-                $userQuery = User::query()->where('id', $cookieUser->getValue('user_id'));
+                $userQuery = UserTable::query()->where('id', (int) $cookieUser->getValue('user_id'));
                 $filter($userQuery);
                 $loginUsers = $userQuery->find();
 
@@ -328,9 +329,8 @@ final class Auth
                     throw new RuntimeException('cookie key - user not found');
                 }
 
-                /** @var User $me */
-                $me = $loginUsers[0];
-
+                $me = $loginUsers->first();
+                assert($me instanceof User);
                 UserSession::getInstance()->storeCurrentSession($me, $cookieKey);
 
                 Log::log($me, Log::TYPE_LOGIN_SUCCESS, ['Login via CookieKey']);
@@ -348,10 +348,8 @@ final class Auth
 
         if (null !== $me) {
             $me = Extension::dispatch(new ExtensionPoint('YCOM_AUTH_LOGIN', $me, []));
-            /** @var User $me */
-            $me->setValue('last_action_time', Sql::datetime(time()));
-            $me->setHistoryEnabled(false);
-            $me->save();
+            assert($me instanceof User);
+            $me->updateColumns(['last_action_time' => new DateTimeImmutable()]);
 
             self::setUser($me);
 
@@ -368,9 +366,9 @@ final class Auth
      *
      * @param array<string, string> $params column => value
      */
-    public static function loginWithParams(array $params, ?callable $filter = null): false|User|null
+    public static function loginWithParams(array $params, ?Closure $filter = null): false|User|null
     {
-        $userQuery = User::query();
+        $userQuery = UserTable::query();
         foreach ($params as $column => $value) {
             $userQuery->where($column, $value);
         }
@@ -385,37 +383,36 @@ final class Auth
             return false;
         }
 
-        /** @var User $user */
-        $user = $users[0];
-
+        $user = $users->first();
+        assert($user instanceof User);
         $loginField = (string) Config::get('login_field', 'email');
-
         self::login([
-            'loginName' => (string) $user->getValue($loginField),
-            'loginPassword' => (string) $user->getValue('password'),
+            'loginName' => (string) $user->get($loginField),
+            'loginPassword' => '',
             'ignorePassword' => true,
-            'filter' => [],
             'loginStay' => false,
         ]);
 
         return self::getUser();
     }
 
-    public static function checkPassword(string $password, int|string $userId): bool
+    public static function checkPassword(string $password, int $userId): bool
     {
-        if ('' === trim($password) || 1 > (int) $userId) {
-            return false;
-        }
+        $user = UserTable::find($userId);
 
-        $user = User::get((int) $userId);
+        return $user instanceof User && '' !== trim($password) && $user->verifyPassword($password);
+    }
 
-        return null !== $user && Login::passwordVerify($password, $user->getPassword());
+    /** The default login filter: only users with a status above „requested“. */
+    public static function activeUsers(Query $query): void
+    {
+        $query->where('status', '>', User::STATUS_REQUESTED);
     }
 
     public static function setUser(User $me): void
     {
-        Login::startSession();
-        self::setSessionVar('UID', $me->getId());
+        Session::start();
+        self::setSessionVar('UID', $me->id);
         self::$me = $me;
     }
 
@@ -427,29 +424,28 @@ final class Auth
     /**
      * Opens a frontend session for a user from the backend ("log in as this user").
      *
-     * REDAXO 6 keeps backend and frontend session data in separate namespaces of the same http
-     * session (`<instanceId>_backend` vs `<instanceId>`), so a backend request cannot use
-     * {@see self::setUser()} — `Request::setSession()` would write into the backend namespace and
-     * the frontend would never see it. REDAXO 5 had a single namespace and got away with it.
+     * Backend and frontend keep their attributes in separate bags of the same http session, so a backend
+     * request can not use {@see self::setUser()} — that would write into the backend bag.
      */
     public static function createSessionForUser(User $user): void
     {
-        Login::startSession();
+        Session::start();
 
-        $namespace = Core::getInstanceId();
+        $frontend = Session::start()->getBag('frontend');
+        assert($frontend instanceof AttributeBagInterface);
 
-        $sessionVars = $_SESSION[$namespace][self::$sessionKey] ?? [];
+        $sessionVars = $frontend->get(self::$sessionKey, []);
         $sessionVars = is_array($sessionVars) ? $sessionVars : [];
-        $sessionVars['UID'] = $user->getId();
+        $sessionVars['UID'] = $user->id;
 
-        $_SESSION[$namespace][self::$sessionKey] = $sessionVars;
+        $frontend->set(self::$sessionKey, $sessionVars);
 
         UserSession::getInstance()->storeCurrentSession($user);
     }
 
     public static function deleteUser(int $id): bool
     {
-        return User::query()->where('id', $id)->find()->delete();
+        return 0 < UserTable::query()->where('id', $id)->delete();
     }
 
     /**
@@ -522,14 +518,14 @@ final class Auth
 
     public static function setSessionVar(string $key, mixed $value): void
     {
-        $sessionVars = Request::session(self::$sessionKey, 'array', []);
+        $sessionVars = self::sessionVars();
         $sessionVars[$key] = $value;
-        Request::setSession(self::$sessionKey, $sessionVars);
+        Session::getAttributes()->set(self::$sessionKey, $sessionVars);
     }
 
     public static function getSessionVar(string $key, string $varType = 'string', mixed $default = ''): mixed
     {
-        $sessionVars = Request::session(self::$sessionKey, 'array', []);
+        $sessionVars = self::sessionVars();
 
         if (array_key_exists($key, $sessionVars)) {
             return Type::cast($sessionVars[$key], $varType);
@@ -544,14 +540,22 @@ final class Auth
 
     public static function unsetSessionVar(string $key): void
     {
-        $sessionVars = Request::session(self::$sessionKey, 'array', []);
+        $sessionVars = self::sessionVars();
         unset($sessionVars[$key]);
-        Request::setSession(self::$sessionKey, $sessionVars);
+        Session::getAttributes()->set(self::$sessionKey, $sessionVars);
     }
 
     public static function unsetSessionVars(): void
     {
-        Request::setSession(self::$sessionKey, []);
+        Session::getAttributes()->set(self::$sessionKey, []);
+    }
+
+    /** @return array<string, mixed> */
+    private static function sessionVars(): array
+    {
+        $vars = Session::getAttributes()->get(self::$sessionKey, []);
+
+        return is_array($vars) ? $vars : [];
     }
 
     /**
@@ -637,25 +641,25 @@ final class Auth
         return '';
     }
 
+    /**
+     * Cookie name for "stay logged in", namespaced to this installation.
+     *
+     * Uses the instance id of the project (env var `REX_INSTANCE_ID`).
+     */
     public static function getStayLoggedInCookieName(): string
     {
-        $instname = Core::getProperty('instname');
-
-        if (!$instname) {
-            throw new RuntimeException('Property "instname" is empty');
-        }
-
-        return sha1('rex_ycom_user_' . $instname);
+        return sha1('rex_ycom_user_' . Core::getProject()->instanceId);
     }
 
     private static function setStayLoggedInCookie(string $cookieKey): void
     {
-        $sessionConfig = Core::getProperty('session', [])['frontend']['cookie'] ?? [];
+        $sessionCookie = Session::getCookieParams();
 
         Response::sendCookie(self::getStayLoggedInCookieName(), $cookieKey, [
-            'expires' => strtotime('+1 year'),
-            'secure' => $sessionConfig['secure'] ?? false,
-            'samesite' => $sessionConfig['samesite'] ?? 'lax',
+            // as long as UserSession keeps the matching session row
+            'expires' => time() + (int) Config::get('auth_cookie_ttl', 7) * 86400,
+            'secure' => $sessionCookie['secure'],
+            'samesite' => '' === $sessionCookie['samesite'] ? 'lax' : $sessionCookie['samesite'],
         ]);
     }
 

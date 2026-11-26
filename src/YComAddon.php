@@ -4,6 +4,7 @@ namespace Yakamara\YCom;
 
 use Override;
 use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Addon\OwnedSchema;
 use Redaxo\Core\Backend\MainPage;
 use Redaxo\Core\Backend\Page;
 use Redaxo\Core\Cache;
@@ -13,7 +14,6 @@ use Redaxo\Core\Core;
 use Redaxo\Core\Database\Column;
 use Redaxo\Core\Database\ForeignKey;
 use Redaxo\Core\Database\Index;
-use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Database\Table as DbTable;
 use Redaxo\Core\ExtensionPoint\Extension;
 use Redaxo\Core\ExtensionPoint\ExtensionLevel;
@@ -25,10 +25,8 @@ use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaManager\MediaManager;
 use Redaxo\Core\MediaPool\Media;
 use Redaxo\Core\Security\Permission;
-use Redaxo\Core\Translation\I18n;
 use Redaxo\Core\View\Asset;
 use Redaxo\Core\View\Fragment;
-use Throwable;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Auth\Injection\Otp;
 use Yakamara\YCom\Auth\Injection\PasswordChange;
@@ -37,16 +35,14 @@ use Yakamara\YCom\Auth\UserSession;
 use Yakamara\YCom\Group\Group;
 use Yakamara\YCom\MediaAuth\MediaAuth;
 use Yakamara\YCom\MediaAuth\MediaAuthRules;
-use Yakamara\YCom\YForm\Value\AuthPassword;
-use Yakamara\YForm\FieldRegistry;
-use Yakamara\YForm\Manager\Dataset;
-use Yakamara\YForm\Manager\Table\Api as TableApi;
-use Yakamara\YForm\Manager\Table\Table as YFormTable;
-use Yakamara\YForm\View\Fragment as YFormFragment;
-use Yakamara\YForm\YForm;
+use Yakamara\YCom\Table\GroupTable;
+use Yakamara\YCom\Table\UserTable;
+use Yakamara\YForm\Permission\Access;
+use Yakamara\YForm\Schema\SchemaSync;
+use Yakamara\YForm\Table\Table as YFormTable;
+use Yakamara\YForm\Table\Tables;
 
 use function explode;
-use function is_array;
 
 /**
  * ycom — frontend user management: login, registration, profiles, and article/media permissions.
@@ -70,6 +66,7 @@ class YComAddon extends Addon
         'media_auth' => 0,
         'media_auth_rule' => 'header_perm_denied',
         'log' => 0,
+        'password_policy' => UserTable::DEFAULT_PASSWORD_POLICY,
     ];
 
     #[Override]
@@ -79,16 +76,7 @@ class YComAddon extends Addon
         Auth::addInjection(new PasswordChange(), 4);
         Auth::addInjection(new TermsOfUse(), 8);
 
-        Dataset::setModelClass(Core::getTable('ycom_user'), User::class);
-        Dataset::setModelClass(Core::getTable('ycom_group'), Group::class);
-        YCom::addTable(Core::getTable('ycom_user'));
-        YCom::addTable(Core::getTable('ycom_group'));
-
         Permission::register('ycomArticlePermissions[]', null, Permission::OPTIONS);
-
-        // ycom ships templates for the yform value fields it adds. Core's fragment loader finds them
-        // because enlist() registered this addon's fragments/ dir; yform's resolver needs telling.
-        YFormFragment::addSearchPath($this->getPath('fragments/'));
 
         Extension::register('SESSION_REGENERATED', UserSession::sessionRegenerated(...));
 
@@ -174,7 +162,7 @@ class YComAddon extends Addon
         Extension::register('STRUCTURE_CONTENT_SIDEBAR', function (ExtensionPoint $ep) {
             $panel = $this->includeFile($this->getPath('pages/content.perm.php'), [
                 'article_id' => (int) $ep->getParam('article_id'),
-                'clang' => (int) $ep->getParam('clang'),
+                'language' => (int) $ep->getParam('language'),
                 'ctype' => (int) $ep->getParam('ctype'),
             ]);
 
@@ -187,65 +175,10 @@ class YComAddon extends Addon
             return $ep->subject . $fragment->parse('core/page/section.php');
         });
 
-        // The group fields on the article permission panel.
-        Extension::register('YCOM_ARTICLE_PERM_SELECT', static function (ExtensionPoint $ep) {
-            $yform = $ep->subject;
-
-            if (!$yform instanceof YForm) {
-                return $yform;
-            }
-
-            $yform->setValueField('choice', [
-                'name' => 'ycom_group_type',
-                'label' => I18n::msg('ycom_group_type'),
-                'choices' => Group::PERMS,
-            ]);
-            $yform->setValueField('choice', [
-                'name' => 'ycom_groups',
-                'label' => I18n::msg('ycom_groups'),
-                'choices' => Group::getGroups(),
-                'size' => 5,
-                'multiple' => true,
-            ]);
-
-            return $yform;
-        });
-
-        // "Log in as this user" on the user data list.
-        Extension::register('YFORM_DATA_LIST_ACTION_BUTTONS', static function (ExtensionPoint $ep) {
-            $table = $ep->getParam('table');
-
-            if (!$table instanceof YFormTable || Core::getTable('ycom_user') !== $table->getTableName()) {
-                return $ep->subject;
-            }
-
-            if (!Core::getUser()?->admin) {
-                return $ep->subject;
-            }
-
-            $buttons = is_array($ep->subject) ? $ep->subject : [];
-            $buttons['ycom_impersonate'] = [
-                'params' => [],
-                'content' => '<i class="rex-icon rex-icon-sign-in"></i> ' . I18n::msg('ycom_impersonate'),
-                'attributes' => [
-                    'data-confirm' => I18n::msg('ycom_impersonate_alert'),
-                ],
-                'url' => Url::backendController([
-                    'page' => 'ycom/sessions',
-                    'user_id' => '___id___',
-                    'func' => 'create_session',
-                ]),
-            ];
-
-            return $buttons;
-        });
-
         $this->bootMediaPoolFields();
     }
 
-    /**
-     * Adds the permission fields to the media pool form and saves them.
-     */
+    /** Adds the permission fields to the media pool form and saves them. */
     private function bootMediaPoolFields(): void
     {
         Extension::register(
@@ -282,9 +215,7 @@ class YComAddon extends Addon
         }
     }
 
-    /**
-     * The group part of the article permission check, on top of Auth's logged-in decision.
-     */
+    /** The group part of the article permission check, on top of Auth's logged-in decision. */
     private function checkArticleGroupPerm(ExtensionPoint $ep): bool
     {
         if (!$ep->subject) {
@@ -308,13 +239,11 @@ class YComAddon extends Addon
         return Group::hasGroupPerm(
             (string) $article->getValue('ycom_group_type'),
             '' === $articleGroups ? [] : explode(',', $articleGroups),
-            $me instanceof User ? $me->getGroups() : [],
+            $me instanceof User ? $me->groupIds() : [],
         );
     }
 
-    /**
-     * @return iterable<Page>
-     */
+    /** @return iterable<Page> */
     #[Override]
     public function getPages(): iterable
     {
@@ -336,14 +265,12 @@ class YComAddon extends Addon
 
         yield $main;
 
-        // REDAXO 5 moved the yform data pages of the ycom tables into the `ycom` navigation block
-        // from a PACKAGES_INCLUDED listener, because the page tree came from package.yml. Here the
-        // entries are simply built in this block to begin with.
         yield from $this->getTablePages();
     }
 
     /**
-     * One navigation entry per ycom table, pointing at yform's data list.
+     * The user and group tables, listed in ycom's own navigation block. The tables are registered with
+     * `navigation: false`, so yform does not list them a second time.
      *
      * @return iterable<Page>
      */
@@ -355,30 +282,22 @@ class YComAddon extends Addon
             return;
         }
 
-        $activeTableName = 'yform/manager/data_edit' === Request::request('page', 'string')
-            ? Request::request('table_name', 'string')
-            : null;
-
+        $activeTable = 'yform/data' === Request::request('page', 'string') ? Request::request('table', 'string') : null;
         $prio = 10;
 
-        foreach (YCom::getTables() as $tableName) {
-            try {
-                $table = YFormTable::get($tableName);
-            } catch (Throwable) {
-                // Before install/migrate has run the tables are unknown.
-                return;
-            }
+        foreach ([UserTable::class, GroupTable::class] as $class) {
+            $table = Tables::find($class);
 
-            if (null === $table || !$table->isActive() || !$table->isGranted('VIEW', $user)) {
+            if (!$table instanceof YFormTable || !Access::canView($table, $user)) {
                 continue;
             }
 
-            $page = new MainPage('ycom', 'ycom_table_' . $tableName, $table->getNameLocalized());
-            $page->setHref(Url::backendPage('yform/manager/data_edit', ['table_name' => $tableName]));
-            $page->setIcon('rex-icon ' . ($table->getCustomIcon() ?: 'rex-icon-module'));
+            $page = new MainPage('ycom', 'ycom_table_' . $table->name, $table->label());
+            $page->setHref(Url::backendPage('yform/data', ['table' => $table->name]));
+            $page->setIcon('rex-icon ' . $table->icon());
             $page->setPrio($prio++);
 
-            if ($tableName === $activeTableName) {
+            if ($table->name === $activeTable) {
                 $page->setIsActive();
             }
 
@@ -389,44 +308,24 @@ class YComAddon extends Addon
     #[Override]
     public function install(): void
     {
-        YFormTable::deleteCache();
+        // yform creates all tables on `console migrate` as well, but the session and token tables below reference
+        // the user table, so it has to exist first.
+        SchemaSync::apply(GroupTable::table());
+        SchemaSync::apply(UserTable::table());
 
-        $this->installUserTables();
         $this->installSessionTable();
         $this->installTokenTable();
         $this->installStructureColumns();
         $this->installMediaColumns();
         $this->copyExternalAuthConfigs();
 
-        YFormTable::deleteCache();
-
         // The article and media caches hold the rows whose columns just changed.
         Cache::delete();
     }
 
-    /**
-     * Imports the yform table definitions of `rex_ycom_user` and `rex_ycom_group`.
-     */
-    private function installUserTables(): void
-    {
-        $content = File::get($this->getPath('install/tablesets/yform_user.json'));
-
-        if (null === $content || '' === $content) {
-            return;
-        }
-
-        // The tableset uses ycom's own `ycom_auth_password` field type. Discovery caches its results
-        // per request, and during a fresh install the class was not yet visible when the cache was
-        // filled — touching the class here is not enough, so the cache is dropped instead.
-        class_exists(AuthPassword::class);
-        FieldRegistry::reset();
-
-        TableApi::importTablesets($content);
-    }
-
     private function installSessionTable(): void
     {
-        DbTable::get(Core::getTable('ycom_user_session'))
+        DbTable::get('rex_ycom_user_session')
             ->ensureColumn(new Column('session_id', 'varchar(255)'))
             ->ensureColumn(new Column('user_id', 'int(10) unsigned'))
             ->ensureColumn(new Column('ip', 'varchar(39)')) // enough for IPv6
@@ -439,7 +338,7 @@ class YComAddon extends Addon
             ->setPrimaryKey('session_id')
             ->ensureForeignKey(new ForeignKey(
                 'ycom_user_session_id',
-                Core::getTable('ycom_user'),
+                'rex_ycom_user',
                 ['user_id' => 'id'],
                 ForeignKey::CASCADE,
                 ForeignKey::CASCADE,
@@ -449,7 +348,7 @@ class YComAddon extends Addon
 
     private function installTokenTable(): void
     {
-        DbTable::get(Core::getTable('ycom_user_token'))
+        DbTable::get('rex_ycom_user_token')
             ->ensureColumn(new Column('hash', 'varchar(255)'))
             ->ensureColumn(new Column('user_id', 'int(10) unsigned', true))
             ->ensureColumn(new Column('email', 'varchar(255)', true))
@@ -461,7 +360,7 @@ class YComAddon extends Addon
             ->ensureIndex(new Index('token', ['selector'], Index::UNIQUE))
             ->ensureForeignKey(new ForeignKey(
                 'ycom_user_token_id',
-                Core::getTable('ycom_user'),
+                'rex_ycom_user',
                 ['user_id' => 'id'],
                 ForeignKey::CASCADE,
                 ForeignKey::CASCADE,
@@ -469,12 +368,10 @@ class YComAddon extends Addon
             ->ensure();
     }
 
-    /**
-     * The permission columns on articles and categories.
-     */
+    /** The permission columns on articles and categories. */
     private function installStructureColumns(): void
     {
-        DbTable::get(Core::getTable('article'))
+        DbTable::get('rex_article')
             ->ensureColumn(new Column('ycom_auth_type', 'int', false, '0'))
             ->ensureColumn(new Column('ycom_group_type', 'int', false, '0'))
             ->ensureColumn(new Column('ycom_groups', 'text', true))
@@ -483,7 +380,7 @@ class YComAddon extends Addon
 
     private function installMediaColumns(): void
     {
-        DbTable::get(Core::getTable('media'))
+        DbTable::get('rex_media')
             ->ensureColumn(new Column('ycom_auth_type', 'int(11)', false, '0'))
             ->ensureColumn(new Column('ycom_group_type', 'int(11)', false, '0'))
             ->ensureColumn(new Column('ycom_groups', 'text', true))
@@ -506,40 +403,14 @@ class YComAddon extends Addon
     }
 
     #[Override]
-    public function uninstall(): void
+    public function getOwnedSchema(): OwnedSchema
     {
-        // The yform bookkeeping for ycom's own tables.
-        foreach ([Core::getTable('ycom_user'), Core::getTable('ycom_group')] as $tableName) {
-            foreach (['yform_table', 'yform_field', 'yform_history'] as $bookkeeping) {
-                Sql::factory()->setQuery(
-                    'DELETE FROM `' . Core::getTable($bookkeeping) . '` WHERE `table_name` = ?',
-                    [$tableName],
-                );
-            }
-        }
+        $columns = ['ycom_auth_type', 'ycom_group_type', 'ycom_groups'];
 
-        DbTable::get(Core::getTable('article'))
-            ->removeColumn('ycom_auth_type')
-            ->removeColumn('ycom_group_type')
-            ->removeColumn('ycom_groups')
-            ->alter();
-
-        DbTable::get(Core::getTable('media'))
-            ->removeColumn('ycom_auth_type')
-            ->removeColumn('ycom_group_type')
-            ->removeColumn('ycom_groups')
-            ->alter();
-
-        // Order matters: both reference rex_ycom_user.
-        foreach (['ycom_user_session', 'ycom_user_token', 'ycom_group', 'ycom_user'] as $name) {
-            $table = DbTable::get(Core::getTable($name));
-
-            if ($table->exists()) {
-                $table->drop();
-            }
-        }
-
-        YFormTable::deleteCache();
-        Cache::delete();
+        return new OwnedSchema(
+            // Order matters: sessions and tokens reference rex_ycom_user.
+            tables: ['rex_ycom_user_session', 'rex_ycom_user_token', 'rex_ycom_user_group', 'rex_ycom_group', 'rex_ycom_user'],
+            columns: ['rex_article' => $columns, 'rex_media' => $columns],
+        );
     }
 }

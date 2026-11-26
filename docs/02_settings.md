@@ -1,40 +1,54 @@
 # Einstellungen
 
-Die Einstellungsseite befindet sich im REDAXO-Backend unter `YCom` > `Einstellungen`.
+Alle Werte liegen im Config-Namespace `ycom` und lassen sich im Code über
+`Yakamara\YCom\Config::get('key')` lesen (gefiltert durch den Extension Point `YCOM_CONFIG`).
 
-> Hinweis: Nicht alle hier getätigen Einstellungen funktionieren von Haus aus und erfordern ggf. noch weitere Einstellungen in der Struktur, Tempaltes, Modulen oder E-Mail-Tempaltes.
+## Weiterleitungen
 
-> Hinweis: Will man die Einstellungen individuell überschreiben, z.B. über eine settings-Datei, dann kann man den ExtensionPoint `YCOM_CONFIG` dazu nutzen
+| Key | Wohin |
+|---|---|
+| `article_id_jump_ok` | nach erfolgreichem Login, wenn kein `returnTo` mitkommt |
+| `article_id_jump_logout` | nach dem Logout |
+| `article_id_jump_denied` | angemeldet, aber ohne Recht auf den Artikel |
+| `article_id_jump_not_ok` | Fehler bei externer Anmeldung (SAML/OAuth2 mit Direktlink) |
+| `article_id_jump_password` | Pflicht-Passwortwechsel (Injection, siehe *Passwörter*) |
+| `article_id_jump_termsofuse` | Nutzungsbedingungen neu bestätigen (Injection) |
 
-| Weiterleitungen            | Erläuterung                                                                                                                                                                                                                               |
-|----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| article_id_jump_ok         | Ziel-Artikel, zu dem weitergeleitet wird, wenn der Login erfolgreich war.                                                                                                                                                                 |
-| article_id_jump_not_ok     | Ziel-Artikel, zu dem weitergeleitet wird, wenn der Login fehlgeschlagen ist. Dies kann auch der Login-Artikel sein. (nur für SAML-Authentifizierung)                                                                                      |
-| article_id_jump_logout     | Ziel-Artikel, zu dem weitergeleitet wird, nachdem Logout erfolgt ist. Dies kann auch der Login-Artikel sein.                                                                                                                              |
-| article_id_jump_denied     | Ziel-Artikel, zu dem weitergeleitet wird, wenn der Besucher nicht die passende Gruppen-Berechtigung hat. Z.B., wenn der Benutzer nicht eingeloggt ist oder keine passende Gruppenberechtigung hat. Dies kann auch der Login-Artikel sein. |
-| article_id_jump_password   | (optional) Artikel, in dem das Passwort geändert wird.                                                                                                                                                                                    |
-| article_id_jump_termsofuse | (optional) Artikel, zu dem der Nutzer weitergeleitet wird, wenn der Besucher die Nutzungsbedingungen akzeptiert hat.                                                                                                                      |
-| otp_article_id             | (optional) Ziel-Artikel, zu dem weitergeleitet wird, wenn der Nutzer nach dem Login noch ein OTP eingeben muss oder der Benutzer seine OTP-Einstellungen ändert.                                                                          |
+## Seiten
 
+| Key | Artikel mit dem Formular |
+|---|---|
+| `article_id_login` | Anmeldung – nicht angemeldete Besucher landen hier, wenn sie eine geschützte Seite öffnen |
+| `article_id_logout` | Abmeldung – ist immer erreichbar, auch während einer Injection |
+| `article_id_register` | Registrierung |
+| `article_id_password` | Passwort vergessen |
+| `article_id_register_confirm` | Ziel des Links in der Registrierungs-Mail (`ycom_register_confirm`) |
+| `article_id_password_reset` | Ziel des Links in der Passwort-vergessen-Mail (`ycom_password_reset`) |
+| `otp_article_id` | Zwei-Faktor-Authentifizierung; ohne diesen Artikel ist OTP aus |
 
-| Allgemeine Seiten     | Erläuterung                                                               |
-|-----------------------|---------------------------------------------------------------------------|
-| Login-Seite           | Kategorie / Artikel, der das Login-Formular enthält.                      |
-| Register-Seite        | (optional) Kategorie / Artikel, der das Registrier-Formular enthält.      |
-| Passwort zurücksetzen | (optional) Kategorie / Artikel, der das Passwort-ändern-Formular enthält. |
+## Anmeldung und Sitzung
 
-| Login      | Erläuterung                                                                                                                         |
-|------------|-------------------------------------------------------------------------------------------------------------------------------------|
-| Login-Feld | Feld, das für den Login berücksichtigt werden soll, z.B. `email` (E-Mail-Adresse des Nutzers) oder `login` (Pseudonym des Nutzers). |
+| Key | Standard | Bedeutung |
+|---|---|---|
+| `login_field` | `email` | Spalte, gegen die der Login geprüft wird (`email` oder `login`) |
+| `auth_rule` | `login_try_5_pause` | Verhalten bei Fehlversuchen: pausieren oder Konto deaktivieren |
+| `session_duration` | `3600` | Sekunden Inaktivität bis zum Ablauf der Sitzung |
+| `session_max_overall_duration` | `21600` | maximale Sitzungsdauer in Sekunden |
+| `auth_cookie_ttl` | `7` | Tage, die eine Sitzung mit „Angemeldet bleiben“ gültig bleibt |
+| `password_policy` | siehe *Passwörter* | Passwortregeln der Benutzertabelle |
+| `log` | `0` | Login-Log unter ycom → Log |
 
-| Sicherheit              | Erläuterung                                                                                                                                        |
-|-------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| Authentifizierungsregel | Regel, mit der Bruteforce-Attacken unterbunden werden, z.B. um nach 5 fehlgeschlagenen Logins den entsprechenden Nutzer für 15 Minuten zu sperren. |
+`password_policy` hat keine Eingabe auf der Einstellungsseite; gesetzt wird es im Code:
 
-| OTP-Einstellungen            | Erläuterung                                                            |
-|------------------------------|------------------------------------------------------------------------|
-| Einschränkungen              | Regel, ob OTP 2FA optional oder verpflichtend sein soll.               |
-| Optionen                     | Regel, ob nur TOTPs, OTPs über E-Mail oder beides erlaubt sein sollen. |
-| Zeitintervall E-Mail         | Nach wie vielen Minuten ein neuer E-Mail-Code generiert werden soll.   |
-| Zeitintervall Authenticators | Nach wie vielen Minuten ein neuer TOTP-Code generiert werden soll.     |
-| Fehlversuche                 | Anzahl der erlaubten Fehlversuche.                                     |
+```php
+Redaxo\Core\Addon\Addon::require('ycom')->setConfig('password_policy', [
+    'length' => ['min' => 10],
+    'letter' => ['min' => 1],
+    'digit' => ['min' => 1],
+]);
+```
+
+## OTP und Medienschutz
+
+`otp_auth_enforce`, `otp_auth_option` und `otp_auth_email_period` stehen im Kapitel
+*2FA*, `media_auth` und `media_auth_rule` im Kapitel *Medienschutz*.

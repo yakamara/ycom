@@ -1,133 +1,103 @@
-# User und Gruppen auslesen
+# Benutzer und Gruppen
 
-Da YCom auf YForm basiert, können auf Details von YCom-Nutzern und Gruppen auf Basis von `rex_sql` oder `YOrm` ausgelesen werden.
+Benutzer und Gruppen sind YForm-Tabellen, definiert als Klassen im AddOn:
 
-## YOrm-Variante (empfohlen)
+| Tabelle | Klasse | Model |
+|---|---|---|
+| `rex_ycom_user` | `Yakamara\YCom\Table\UserTable` | `Yakamara\YCom\User` |
+| `rex_ycom_group` | `Yakamara\YCom\Table\GroupTable` | `Yakamara\YCom\Group\Group` |
 
-Siehe auch
-* YForm-Dokumentation, Kapitel "YOrm": https://github.com/yakamara/redaxo_yform_docs/blob/master/de_de/yorm.md
+Beide sind mit `navigation: false` registriert und erscheinen im Navigationsblock von ycom statt bei
+YForm. Die Gruppenzugehörigkeit ist ein `ManyToMany`-Feld `ycom_groups` über die Pivot-Tabelle
+`rex_ycom_user_group`.
 
-**Details des YCom-Nutzers auslesen**
+## Der angemeldete Benutzer
 
 ```php
-<?php
+use Yakamara\YCom\Auth\Auth;
 
-$ycom_user = \Yakamara\YCom\Auth\Auth::getUser();
+$user = Auth::getUser();          // ?User, gleichbedeutend mit User::getMe()
 
-# dump($ycom_user); // auskommentieren, um alle Eigenschaften des Objekts auszugeben
+if (null !== $user) {
+    echo escape($user->get('firstname') . ' ' . $user->get('name'));
+    $user->id;                    // int
+    $user->status();              // int, siehe User::STATUS_*
+    $user->groupIds();            // list<int>
+    $user->isInGroup(3);          // bool
+    $user->related('ycom_groups'); // Collection der Gruppen
+}
+```
 
-if($ycom_user) {
-    echo $ycom_user->getValue('login');             // Benutzer-Login
-    echo $ycom_user->getValue('firstname');         // Vorname
-    echo $ycom_user->getValue('name');              // Nachname
-    echo $ycom_user->getValue('last_action_time');  // Letzte Aktion auf der Seite
-    echo $ycom_user->getValue('last_login_time');   // Letzter Login
-    echo $ycom_user->getValue('ycom_groups');       // IDs der zugeordneten Gruppen
+Werte liest und schreibt man über `get()`/`set()` (oder als Array-Zugriff `$user['email']`). Datumsfelder
+kommen als `DateTimeImmutable`, Checkboxen als `bool`.
+
+## Abfragen
+
+```php
+use Yakamara\YCom\Table\UserTable;
+use Yakamara\YCom\User;
+
+$active = UserTable::query()
+    ->where('status', '>', User::STATUS_REQUESTED)
+    ->orderBy('name')
+    ->find();
+
+foreach ($active as $user) {
+    echo escape($user->get('email')), "\n";
 }
 
-?>
+$user = UserTable::find(5);                                     // ?User
+$user = UserTable::query()->where('email', 'a@example.org')->first();
 ```
 
-> Hinweis: Die Felder lassen sich über den Table Manager in YForm um eigene Felder erweitern.
-
-**Details zur Gruppe eines YCom-Nutzers auslesen**
+Mitglieder einer Gruppe – über die Pivot-Tabelle, die das Feld verwaltet:
 
 ```php
-<?php
-
-$ycom_user = \Yakamara\YCom\Auth\Auth::getUser();
-
-if($ycom_user) {
-        $ycom_groups = $ycom_user->getRelatedCollection('ycom_groups');
-        foreach($ycom_groups as $ycom_group) {
-            $ycom_group->getValue("name"); // Name der Gruppe
-            dump($ycom_group);
-        }
-}
-
-?>
+$ids = Redaxo\Core\Database\Sql::factory()->getArray(
+    'SELECT source_id FROM rex_ycom_user_group WHERE target_id = ?',
+    [$groupId],
+);
+$members = UserTable::query()->whereIn('id', array_column($ids, 'source_id'))->find();
 ```
-**Prüfen ob YCom-Nutzer in einer speziellen Gruppe ist**
+
+Alle Gruppen als `id => name`: `Group::getGroups()`.
+
+## Anlegen und ändern
 
 ```php
-<?php
+$user = UserTable::create([
+    'login' => 'neu@example.org',
+    'email' => 'neu@example.org',
+    'password' => 'Geheim123',            // Klartext, wird gehasht
+    'status' => (string) User::STATUS_CONFIRMED,
+    'ycom_groups' => [1, 3],
+]);
+$user->save();                            // wirft Yakamara\YForm\Validation\ValidationException
 
-$ycom_user = \Yakamara\YCom\Auth\Auth::getUser();
-$group_id = 6; // Id einer Gruppe
-
-if($ycom_user) {
-        if($ycom_user->isInGroup($group_id)) {
-            // User ist in der Gruppe   
-        } else {
-            // User ist nicht in der Gruppe
-        };
-}
-
-?>
+$user->set('firstname', 'Anna')->save();
 ```
 
-> Hinweis: Die Felder lassen sich über den Table Manager in YForm um eigene Felder erweitern.
-
-**Alle YCom-Gruppen auslesen**
+`save()` prüft die ganze Tabelle (Pflichtfelder, eindeutiger Login und E-Mail). Für reine
+Buchhaltungswerte ohne Prüfung gibt es `updateColumns()`, das direkt in die Zeile schreibt:
 
 ```php
-<?php
-
-$ycom_groups = \Yakamara\YCom\Group\Group::getGroups();
-    foreach($ycom_groups as $ycom_group_id => $ycom_group_name) {
-        dump($ycom_group_id); // ID der Gruppe
-        dump($ycom_group_name); // Name der Gruppe
-    }
-}
-
-?>
+$user->updateColumns(['last_action_time' => new DateTimeImmutable()]);
 ```
 
+Eigene Spalten kommen nicht in die Benutzertabelle (eine Tabelle ist genau einmal registriert), sondern
+in eine eigene Tabellenklasse mit `BelongsTo::new('user_id')->target(UserTable::class)`.
 
-**Alle Nutzer einer YCom-Gruppe**
+## Gruppen und Rechte
 
-```php
-<?php
+Auf Artikeln (Seitenpanel *Community Rechte*) und Medien (Medienpool) lässt sich bei „nur angemeldete“
+zusätzlich nach Gruppen einschränken:
 
-$ycom_users = \Yakamara\YCom\Group\Group::get($id)->getRelatedCollection('ycom_groups');
+| `ycom_group_type` | Bedeutung |
+|---|---|
+| `0` | alle angemeldeten Benutzer |
+| `1` | Benutzer muss in **allen** gewählten Gruppen sein |
+| `2` | Benutzer muss in **mindestens einer** gewählten Gruppe sein |
+| `3` | Benutzer darf in **keiner** Gruppe sein |
 
-foreach($ycom_users as $ycom_user) {
-        # dump($ycom_user);
-        echo $ycom_user->getValue('firstname');         // Vorname
-        echo $ycom_user->getValue('name');              // Nachname
-    }
-}
-
-?>
-```
-
-**Berechtigung eines Users an einer Kategorie an einem Artikel auslesen.:**
-
-```php
-<?php
-
-$category = \Redaxo\Core\Content\Category::get($id);
-\Yakamara\YCom\Auth\Auth::articleIsPermitted($category); // => true oder false
-
-?>
-```
-Weitere Methoden in `\Yakamara\YCom\Auth\Auth` (`src/Auth/Auth.php`).
-
-## SQL-Variante
-
-Siehe auch: 
-* REDAXO API-Dokumentation: https://redaxo.org/api/master/class-rex_sql.html
-* Datenbank-Queries in REDAXO 5: https://redaxo.org/doku/master/datenbank-queries
-
-```php
-<?php
-
-$ycom_user = \Yakamara\YCom\Auth\Auth::getUser();
-
-if($ycom_user) {
-    $user = $\Redaxo\Core\Database\Sql::factory()->getArray('SELECT id, name FROM rex_ycom_user WHERE id = :id', [$ycom_user->getId()]);
-    # dump($user); // auskommentieren, um alle Schlüssel und Werte des Arrays auszugeben
-}
-
-?>
-```
+Die gewählten Gruppen stehen kommagetrennt in `ycom_groups` des Artikels bzw. der Datei. Im Code:
+`Group::hasGroupPerm($groupType, $requiredGroupIds, $user->groupIds())`.

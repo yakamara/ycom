@@ -5,11 +5,9 @@ namespace Yakamara\YCom\Auth\Otp;
 use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Base\SingletonTrait;
 use Redaxo\Core\Exception\InvalidArgumentException;
-use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Session;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Config;
-
-use function str_replace;
 
 /**
  * The OTP entry point: issues and verifies codes for the current user.
@@ -45,7 +43,7 @@ final class Password
 
     public function isVerified(): bool
     {
-        return Request::session('otp_verified', 'bool', false);
+        return (bool) Session::getAttributes()->get('otp_verified', false);
     }
 
     public function isEnabled(): bool
@@ -94,14 +92,9 @@ final class Password
         return $this->method;
     }
 
-    /**
-     * The stored `otpauth://` URI.
-     *
-     * The URI is stored HTML-escaped by yform's save path, so the `&amp;` separators have to be
-     * turned back into `&` before otphp parses it.
-     */
+    /** The stored `otpauth://` URI. */
     private function getProvisioningUri(): string
     {
-        return str_replace('&amp;', '&', (string) PasswordConfig::forCurrentUser()->getProvisioningUri());
+        return (string) PasswordConfig::forCurrentUser()->getProvisioningUri();
     }
 }

@@ -3,7 +3,6 @@
 namespace Yakamara\YCom\Auth;
 
 use Redaxo\Core\Base\SingletonTrait;
-use Redaxo\Core\Core;
 use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Exception\RuntimeException;
 use Symfony\Component\String\ByteString;
@@ -38,16 +37,14 @@ final class UserToken
     private ?string $expireDate = null;
     private ?string $token = null;
 
-    /**
-     * @throws RuntimeException when the token is unknown, expired or does not verify
-     */
+    /** @throws RuntimeException when the token is unknown, expired or does not verify */
     public function validateToken(string $token, string $type): self
     {
         $userVerifier = substr($token, 0, self::VERIFIER_LENGTH);
         $userHash = substr($token, self::VERIFIER_LENGTH);
 
         $tokenData = Sql::factory()->getArray(
-            'SELECT * FROM ' . Core::getTable('ycom_user_token') . ' WHERE hash = ? AND type = ? AND expiredate > ?',
+            'SELECT * FROM rex_ycom_user_token WHERE hash = ? AND type = ? AND expiredate > ?',
             [$userHash, $type, Sql::datetime(time())],
         );
 
@@ -84,7 +81,7 @@ final class UserToken
     public function delete(): bool
     {
         return Sql::factory()
-            ->setTable(Core::getTable('ycom_user_token'))
+            ->setTable('rex_ycom_user_token')
             ->setWhere('hash = ?', [$this->hash])
             ->delete()
             ->getRows() > 0;
@@ -116,7 +113,7 @@ final class UserToken
 
         try {
             Sql::factory()
-                ->setTable(Core::getTable('ycom_user_token'))
+                ->setTable('rex_ycom_user_token')
                 ->setValue('hash', $this->hash)
                 ->setValue('user_id', $this->userId)
                 ->setValue('email', $this->email)
@@ -126,7 +123,7 @@ final class UserToken
                 ->setValue('expiredate', $this->expireDate)
                 ->insert();
         } catch (Throwable $e) {
-            throw new RuntimeException('Token could not be created', 0, $e);
+            throw new RuntimeException('Token could not be created', $e);
         }
 
         return [
@@ -146,7 +143,7 @@ final class UserToken
     public function getTokenByHash(string $hash): array
     {
         return Sql::factory()
-            ->setTable(Core::getTable('ycom_user_token'))
+            ->setTable('rex_ycom_user_token')
             ->setWhere('hash = ?', [$hash])
             ->select()
             ->getArray();
@@ -155,7 +152,7 @@ final class UserToken
     public static function clearExpiredTokens(): void
     {
         Sql::factory()
-            ->setTable(Core::getTable('ycom_user_token'))
+            ->setTable('rex_ycom_user_token')
             ->setWhere('expiredate < :current_datetime', ['current_datetime' => Sql::datetime(time())])
             ->delete();
     }
@@ -163,7 +160,7 @@ final class UserToken
     public static function removeTokenByHash(string $hash): bool
     {
         return Sql::factory()
-            ->setTable(Core::getTable('ycom_user_token'))
+            ->setTable('rex_ycom_user_token')
             ->setWhere('hash = ?', [$hash])
             ->delete()
             ->getRows() > 0;
@@ -172,7 +169,7 @@ final class UserToken
     public static function deleteAllTokens(): int
     {
         return Sql::factory()
-            ->setTable(Core::getTable('ycom_user_token'))
+            ->setTable('rex_ycom_user_token')
             ->delete()
             ->getRows();
     }

@@ -3,18 +3,20 @@
 /**
  * The tokens that are still valid — registration confirmations, password resets, login links.
  *
- * @var Yakamara\YCom\YComAddon $this
+ * @var YComAddon $this
  */
 
-use Redaxo\Core\Core;
 use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Translation\I18n;
 use Redaxo\Core\Util\Formatter;
+use Redaxo\Core\View\Component\Section;
+use Redaxo\Core\View\Component\TableColumnType;
 use Redaxo\Core\View\DataList;
-use Redaxo\Core\View\Fragment;
+use Redaxo\Core\View\Html;
 use Redaxo\Core\View\Message;
 use Yakamara\YCom\Auth\UserToken;
+use Yakamara\YCom\YComAddon;
 
 use function Redaxo\Core\View\escape;
 
@@ -36,43 +38,32 @@ echo Message::warning(I18n::rawMsg(
     Url::currentBackendPage(['func' => 'delete_tokens']),
 ));
 
-$list = DataList::factory(
-    'SELECT hash, user_id, email, type, createdate, expiredate
-     FROM ' . Core::getTable('ycom_user_token') . '
-     ORDER BY createdate DESC',
+$list = new DataList(
+    'SELECT hash, user_id, email, type, createdate, expiredate FROM rex_ycom_user_token',
+    defaultSort: ['createdate' => 'desc'],
 );
 
-$list->addColumn('remove_token', '<i class="rex-icon rex-icon-delete"></i>', 0, [
-    '<th class="rex-table-icon"></th>',
-    '<td class="rex-table-icon">###VALUE###</td>',
-]);
-$list->setColumnParams('remove_token', ['func' => 'remove_token', 'hash' => '###hash###']);
-$list->addLinkAttribute('remove_token', 'data-confirm', I18n::msg('delete') . '?');
+$date = static fn (string $column): Closure => static fn (array $row): string => Formatter::intlDateTime(
+    (string) $row[$column],
+    IntlDateFormatter::SHORT,
+);
 
-$list->setColumnLabel('hash', I18n::msg('ycom_hash'));
-$list->setColumnLabel('user_id', I18n::msg('ycom_user_id'));
-$list->setColumnLabel('email', I18n::msg('email'));
-$list->setColumnLabel('type', I18n::msg('ycom_token_type'));
-$list->setColumnLabel('createdate', I18n::msg('createdate'));
-$list->setColumnLabel('expiredate', I18n::msg('ycom_expiredate'));
+$list->column(
+    'remove_token',
+    '',
+    static fn (): Html => Html::raw('<i class="rex-icon rex-icon-delete"></i>'),
+    TableColumnType::Icon,
+    link: static fn (array $row): string => $list->getUrl(['func' => 'remove_token', 'hash' => (string) $row['hash']]),
+    linkAttributes: ['data-confirm' => I18n::msg('delete') . '?', 'title' => I18n::msg('delete')],
+);
+$list->column('hash', I18n::rawMsg('ycom_hash'), static fn (array $row): Html => Html::raw(
+    '<span title="' . escape((string) $row['hash']) . '">'
+    . escape(Formatter::truncate((string) $row['hash'], ['length' => 30])) . '</span>',
+));
+$list->column('user_id', I18n::rawMsg('ycom_user_id'), type: TableColumnType::Id, sortable: true);
+$list->column('email', I18n::rawMsg('email'));
+$list->column('type', I18n::rawMsg('ycom_token_type'), sortable: true);
+$list->column('createdate', I18n::rawMsg('createdate'), $date('createdate'), TableColumnType::Date, sortable: 'desc');
+$list->column('expiredate', I18n::rawMsg('ycom_expiredate'), $date('expiredate'), TableColumnType::Date, sortable: true);
 
-$list->setColumnFormat('hash', 'custom', static fn (): string => '<span title="'
-    . escape((string) $list->getValue('hash')) . '">'
-    . escape(Formatter::truncate((string) $list->getValue('hash'), ['length' => 30]))
-    . '</span>');
-
-foreach (['createdate', 'expiredate'] as $column) {
-    $list->setColumnFormat($column, 'custom', static fn (): string => Formatter::intlDateTime(
-        (string) $list->getValue($column),
-        IntlDateFormatter::SHORT,
-    ));
-}
-
-foreach (['user_id', 'type', 'createdate', 'expiredate'] as $column) {
-    $list->setColumnSortable($column);
-}
-
-$fragment = new Fragment();
-$fragment->setVar('title', I18n::msg('ycom_token_caption'));
-$fragment->setVar('content', $list->get(), false);
-echo $fragment->parse('core/page/section.php');
+echo new Section(title: I18n::rawMsg('ycom_token_caption'), content: $list->render())->render();
