@@ -22,6 +22,7 @@ class rex_ycom_stay_logged_in_test extends TestCase
     protected function tearDown(): void
     {
         rex_ycom_auth::$me = null;
+        unset($_COOKIE[rex_ycom_auth::getStayLoggedInCookieName()]);
 
         if (null !== $this->user) {
             rex_sql::factory()->setQuery('DELETE FROM ' . rex::getTable('ycom_user_session') . ' WHERE user_id = ?', [$this->user->getId()]);
@@ -41,6 +42,54 @@ class rex_ycom_stay_logged_in_test extends TestCase
     public function testStayLoggedInStoresCookieKeyWhenCookieTtlIsActive(): void
     {
         self::assertNotNull($this->loginWithStayAndGetCookieKey(7));
+    }
+
+    public function testCookieLoginWorksWhenCookieTtlIsActive(): void
+    {
+        self::assertSame($this->user->getId(), $this->loginWithCookie(7)?->getId());
+    }
+
+    public function testCookieLoginIsRejectedWhenCookieTtlIsInactive(): void
+    {
+        self::assertNull($this->loginWithCookie(0));
+    }
+
+    public function testCookieLoginIsRejectedWhenCookieTtlHasExpired(): void
+    {
+        self::assertNull($this->loginWithCookie(7, 8));
+    }
+
+    /**
+     * Logs in with "stay logged in", drops the session and logs in again with the cookie only.
+     */
+    private function loginWithCookie(int $cookieTtl, int $inactiveDays = 0): ?rex_ycom_user
+    {
+        $cookieKey = $this->loginWithStayAndGetCookieKey(7);
+        self::assertNotNull($cookieKey);
+
+        // the cookie belongs to an earlier browser session, the current one is gone
+        rex_sql::factory()->setQuery(
+            'UPDATE ' . rex::getTable('ycom_user_session') . ' SET session_id = ? WHERE cookie_key = ?',
+            ['earlier-' . bin2hex(random_bytes(8)), $cookieKey],
+        );
+        rex_ycom_auth::clearUserSession();
+        rex_sql::factory()->setQuery(
+            'UPDATE ' . rex::getTable('ycom_user_session') . ' SET last_activity = ? WHERE cookie_key = ?',
+            [rex_sql::datetime(time() - $inactiveDays * 24 * 60 * 60), $cookieKey],
+        );
+        $_COOKIE[rex_ycom_auth::getStayLoggedInCookieName()] = $cookieKey;
+
+        rex_plugin::get('ycom', 'auth')->setConfig('auth_cookie_ttl', $cookieTtl);
+        $this->resetConfigCache();
+
+        rex_ycom_auth::login([
+            'loginName' => '',
+            'loginPassword' => '',
+            'filter' => [],
+            'loginStay' => false,
+        ]);
+
+        return rex_ycom_auth::getUser();
     }
 
     private function loginWithStayAndGetCookieKey(int $cookieTtl): ?string
