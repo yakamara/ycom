@@ -251,9 +251,9 @@ class rex_ycom_auth
                     // session fixation
                     rex_login::regenerateSessionId();
 
-                    // stay logged in if selected and not deactivated (cookie ttl 0)
+                    // stay logged in if selected and not disabled in the settings
                     $cookieKey = null;
-                    if ($params['loginStay'] && (int) rex_ycom_config::get('auth_cookie_ttl', 7) > 0) {
+                    if ($params['loginStay'] && self::getStayLoggedInDays() > 0) {
                         $cookieKey = base64_encode(random_bytes(64));
                         self::setStayLoggedInCookie($cookieKey);
                     }
@@ -327,6 +327,10 @@ class rex_ycom_auth
         // ----- Login via CookieKey
         if (null !== $cookieKey && null === $me) {
             try {
+                if (0 === self::getStayLoggedInDays()) {
+                    throw new rex_exception('stay logged in is disabled');
+                }
+                rex_ycom_user_session::clearExpiredSessions();
                 $cookieUser = rex_sql::factory()->setQuery('select user_id from ' . rex::getTable('ycom_user_session') . ' where cookie_key = ?', [$cookieKey]);
                 if (1 !== $cookieUser->getRows()) {
                     throw new rex_exception('cookiekey `' . $cookieKey . '` not found');
@@ -350,6 +354,8 @@ class rex_ycom_auth
                 $me->setValue('last_login_time', rex_sql::datetime(time()));
 
                 rex_ycom_user_session::getInstance()->storeCurrentSession($me, $cookieKey);
+                // keep the browser cookie in line with the server side lifetime
+                self::setStayLoggedInCookie($cookieKey);
 
                 rex_ycom_log::log(
                     $me,
@@ -679,12 +685,20 @@ class rex_ycom_auth
         return sha1('rex_ycom_user_' . $instname);
     }
 
+    /**
+     * Lifetime of the "stay logged in" cookie in days from the settings, 0 = disabled.
+     */
+    private static function getStayLoggedInDays(): int
+    {
+        return max(0, (int) rex_ycom_config::get('auth_cookie_ttl', 7));
+    }
+
     private static function setStayLoggedInCookie(string $cookiekey): void
     {
         $sessionConfig = rex::getProperty('session', [])['frontend']['cookie'] ?? [];
 
         rex_response::sendCookie(self::getStayLoggedInCookieName(), $cookiekey, [
-            'expires' => strtotime('+1 year'),
+            'expires' => time() + self::getStayLoggedInDays() * 24 * 60 * 60,
             'secure' => $sessionConfig['secure'] ?? false,
             'samesite' => $sessionConfig['samesite'] ?? 'lax',
         ]);
