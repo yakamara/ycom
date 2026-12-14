@@ -451,13 +451,19 @@ final class Auth
     /**
      * Evaluates the `ycom_auth_type` of an article or category.
      *
-     * Called from the `ART_IS_PERMITTED` / `CAT_IS_PERMITTED` extension points, so `$permitted`
+     * Called from the `ArticlePermissionCheck` / `CategoryPermissionCheck` extension points, so `$permitted`
      * is whatever a previously registered listener decided.
      */
     public static function articleIsPermitted(Article|Category $article, bool $permitted = true): bool
     {
         if (!$permitted) {
             return false;
+        }
+
+        // A category has no columns of its own in REDAXO 6 (`rex_category`); its restriction is the one
+        // of its start article, where the backend form stores it.
+        if ($article instanceof Category) {
+            $article = $article->getStartArticle();
         }
 
         $me = self::getUser();

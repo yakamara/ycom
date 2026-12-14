@@ -16,7 +16,7 @@ echo $nav->get(0, 2, true, true);
 
 `Auth::articleIsPermitted()` wertet `ycom_auth_type` samt Vererbung und die Gruppen aus. Dieselbe Prüfung
 steckt hinter `$article->isPermitted()` und `$category->isPermitted()` – ycom hängt sich an
-`ART_IS_PERMITTED` und `CAT_IS_PERMITTED`. Wer die Navigation selbst baut, filtert also einfach mit
+`ArticlePermissionCheck` und `CategoryPermissionCheck`. Wer die Navigation selbst baut, filtert also einfach mit
 `isPermitted()`. Die Core-Navigation listet nur Kategorien; Artikel innerhalb einer Kategorie (etwa
 Login oder Profil) holt man bei Bedarf mit `$category->getArticles(true)` dazu.
 

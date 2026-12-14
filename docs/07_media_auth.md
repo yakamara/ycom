@@ -27,7 +27,7 @@ MediaAuth::checkPerm('vertrag.pdf');                               // mit Backen
 MediaAuth::checkFrontendPerm(Redaxo\Core\MediaPool\Media::get('vertrag.pdf'));   // Media muss existieren
 ```
 
-Auch `$media->isPermitted()` berücksichtigt den Schutz (Extension Point `MEDIA_IS_PERMITTED`), wenn er
+Auch `$media->isPermitted()` berücksichtigt den Schutz (Extension Point `MediaPermissionCheck`), wenn er
 aktiv ist.
 
 ## Neue Dateien automatisch schützen

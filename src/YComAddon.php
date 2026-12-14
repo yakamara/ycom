@@ -10,6 +10,8 @@ use Redaxo\Core\Backend\Page;
 use Redaxo\Core\Cache;
 use Redaxo\Core\Content\Article;
 use Redaxo\Core\Content\Category;
+use Redaxo\Core\Content\ExtensionPoint\ArticlePermissionCheck;
+use Redaxo\Core\Content\ExtensionPoint\CategoryPermissionCheck;
 use Redaxo\Core\Core;
 use Redaxo\Core\Database\Column;
 use Redaxo\Core\Database\ForeignKey;
@@ -23,7 +25,7 @@ use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaManager\MediaManager;
-use Redaxo\Core\MediaPool\Media;
+use Redaxo\Core\MediaPool\ExtensionPoint\MediaPermissionCheck;
 use Redaxo\Core\Security\Permission;
 use Redaxo\Core\View\Asset;
 use Redaxo\Core\View\Fragment;
@@ -107,24 +109,22 @@ class YComAddon extends Addon
             }
         });
 
-        Extension::register(['ART_IS_PERMITTED', 'CAT_IS_PERMITTED'], static function (ExtensionPoint $ep) {
-            $element = $ep->getParam('element');
-
-            if (!$element instanceof Article && !$element instanceof Category) {
-                return $ep->subject;
-            }
-
-            return Auth::articleIsPermitted($element, (bool) $ep->subject);
+        // Core dispatches these as typed extension points (redaxo/core#6785); the former string names
+        // `ART_IS_PERMITTED`, `CAT_IS_PERMITTED` and `MEDIA_IS_PERMITTED` are no longer triggered.
+        Extension::register(ArticlePermissionCheck::class, static function (ArticlePermissionCheck $ep): bool {
+            return Auth::articleIsPermitted($ep->article, (bool) $ep->subject);
         });
 
-        Extension::register('MEDIA_IS_PERMITTED', static function (ExtensionPoint $ep) {
+        Extension::register(CategoryPermissionCheck::class, static function (CategoryPermissionCheck $ep): bool {
+            return Auth::articleIsPermitted($ep->category, (bool) $ep->subject);
+        });
+
+        Extension::register(MediaPermissionCheck::class, static function (MediaPermissionCheck $ep): bool {
             if (!$ep->subject || 1 !== (int) Addon::require('ycom')->getConfig('media_auth')) {
-                return $ep->subject;
+                return (bool) $ep->subject;
             }
 
-            $media = $ep->getParam('element');
-
-            return $media instanceof Media ? MediaAuth::checkFrontendPerm($media) : $ep->subject;
+            return MediaAuth::checkFrontendPerm($ep->media);
         });
 
         // Fans the generic matching point out into one per external auth type.
