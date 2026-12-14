@@ -17,6 +17,7 @@ Version 4.4.5 - in Arbeit
 * `ycom_user_token`: Gültigkeit beim Erzeugen in Sekunden einstellbar, z. B. `ycom_user_token|token|create|login|email|3600` (#522)
 * „Eingeloggt bleiben“: Das Cookie läuft so lange wie die eingestellte Cookie-Laufzeit, bisher immer ein Jahr. Eine Anmeldung über das Cookie verlängert es um dieselbe Zeit. Bei Cookie-Laufzeit 0 und nach Ablauf der Laufzeit meldet ein vorhandenes Cookie nicht mehr an und wird gelöscht
 * SAML: Liefert der IdP unter der Metadaten-Adresse kein XML, erschienen libxml-Warnings auf der Login-Seite. Metadaten werden außerdem nur noch abgerufen, wenn `metadataUrl` bzw. `entityId` eine http(s)-Adresse ist
+* OTP: Die Texte der Frontend-Formulare standen in einfachen geschweiften Klammern und wurden deshalb auch mit Sprog nicht ersetzt. Sie sind jetzt einheitlich `{{ ycom_otp_… }}`, die Platzhalter stehen in der Doku (#562)
 
 
 Version 4.4.4 - 17.04.2026

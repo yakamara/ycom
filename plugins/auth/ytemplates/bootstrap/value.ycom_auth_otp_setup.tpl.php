@@ -47,12 +47,12 @@ if ($otp->isEnabled() && $config->enabled) {
         $func = '';
 
         $this->params['warning'][$this->getId()] = $this->params['error_class'];
-        $this->params['warning_messages'][$this->getId()] = '{ ycom_otp_disabled }';
+        $this->params['warning_messages'][$this->getId()] = '{{ ycom_otp_disabled }}';
     } else {
         echo '
                 <div class="form-check">
                     <input class="form-check" type="radio" name="otp-func" id="otp-func" value="disable" checked="checked" />
-                    <label class="form-check" for="otp-func-">{ ycom_otp_disable_info }</label>
+                    <label class="form-check" for="otp-func-">{{ ycom_otp_disable_info }}</label>
                 </div>';
     }
 
@@ -86,7 +86,7 @@ if (in_array($func, $otpOptions)) {
 
     if ('email' === $func && (null === $myOTP || 'resend' == rex_request('otp-func-email', 'string'))) {
         $this->params['warning'][$this->getId()] = $this->params['error_class'];
-        $this->params['warning_messages'][$this->getId()] = '{ ycom_otp_email_check }';
+        $this->params['warning_messages'][$this->getId()] = '{{ ycom_otp_email_check }}';
         rex_ycom_otp_password::getInstance()->challenge();
     }
 
@@ -106,7 +106,7 @@ if (in_array($func, $otpOptions)) {
             rex_response::sendRedirect(rex_getUrl($article_jump_ok, rex_clang::getCurrentId()));
         } else {
             $this->params['warning'][$this->getId()] = $this->params['error_class'];
-            $this->params['warning_messages'][$this->getId()] = '{ ycom_otp_code_error }';
+            $this->params['warning_messages'][$this->getId()] = '{{ ycom_otp_code_error }}';
         }
     }
 
@@ -118,7 +118,7 @@ if (in_array($func, $otpOptions)) {
             <div class="col-lg-6">
                 <div class="panel panel-default">
                     <div class="panel-heading">
-                        <h3 class="panel-title">{ ycom_otp_setup_scan }</h3>
+                        <h3 class="panel-title">{{ ycom_otp_setup_scan }}</h3>
                     </div>
                     <div class="panel-body">
                         <div class="form-group">
@@ -126,7 +126,7 @@ if (in_array($func, $otpOptions)) {
                         </div>
                         <div class="form-group">
                             <div class="input-group">
-                                <label for="ycom-auth-otp-uri">{ ycom_otp_setup_uri }</label>
+                                <label for="ycom-auth-otp-uri">{{ ycom_otp_setup_uri }}</label>
                                 <input type="text" class="form-control" value="<?= $uri ?>" id="ycom-auth-otp-uri" readonly />
                             </div>
                         </div>
@@ -150,13 +150,13 @@ if (in_array($func, $otpOptions)) {
             <div class="col-lg-6">
                 <div class="panel panel-default">
                     <div class="panel-heading">
-                        <h3 class="panel-title">{ ycom_otp_setup_title }</h3>
+                        <h3 class="panel-title">{{ ycom_otp_setup_title }}</h3>
                     </div>
                     <div class="panel-body">
                         <input type="hidden" name="func" value="verify-totp" />
                         <div class="form-group">
                             <div class="input-group">
-                                <label for="otp-setup-code">{ ycom_otp_setup_code }</label>
+                                <label for="otp-setup-code">{{ ycom_otp_setup_code }}</label>
                                 <input type="text" class="form-control" name="otp" id="otp-setup-code" />
                             </div>
                         </div>
@@ -173,7 +173,7 @@ if (in_array($func, $otpOptions)) {
     <div class="col-lg-6">
         <div class="form-check">
             <input class="form-check" type="checkbox" name="otp-func-email" id="otp-func-email-resend" value="resend" />
-            <label class="form-check" for="otp-func-email-resend">{ ycom_otp_email_resend_info }</label>
+            <label class="form-check" for="otp-func-email-resend">{{ ycom_otp_email_resend_info }}</label>
         </div>
     </div>
     </div><?php
@@ -185,6 +185,6 @@ foreach ($otpOptions as $option) {
     echo '
     <div class="form-check">
         <input class="form-check" type="radio" name="otp-func" id="otp-func-' . $option . '" value="' . $option . '" ' . ($defaultOption == $option ? 'checked="checked"' : '') . ' />
-        <label class="form-check" for="otp-func-' . $option . '">{ ycom_otp_' . $option . '_info }</label>
+        <label class="form-check" for="otp-func-' . $option . '">{{ ycom_otp_' . $option . '_info }}</label>
     </div>';
 }

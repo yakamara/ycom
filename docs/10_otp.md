@@ -52,3 +52,24 @@ Die 2FA bietet eine zusätzliche Sicherheitsebene für Ihr REDAXO-Konto und sch�
 Standardmäßig wird eine vorbereitete E-Mail mit festem Text verschickt. 
 
 Es kann aber ein eigenes YForm-Template für die 2FA verwendet. Mit dem Key ```ycom_otp_code_template``` kann ein eigenes Template gesetzt wird. Folgende Werte sind verfügbar: ```name, email, firstname, code```.
+
+## Texte im Frontend
+
+Die Formulare für Einrichtung und Abfrage geben ihre Texte als Platzhalter in doppelten geschweiften Klammern aus, z. B. `{{ ycom_otp_verify_title }}`. Sie werden nicht von YCom übersetzt, sondern müssen im Projekt ersetzt werden, etwa mit dem AddOn Sprog. Ohne Ersetzung erscheinen die Platzhalter unverändert auf der Seite.
+
+| Platzhalter | Verwendung | Beispieltext |
+|---|---|---|
+| `ycom_otp_verify_title` | Überschrift der Code-Abfrage | Zwei-Faktor-Authentifizierung |
+| `ycom_otp_verify_code` | Label des Code-Felds bei der Abfrage | Code |
+| `ycom_otp_code_error` | Meldung bei falschem Code | Der Code ist nicht korrekt. |
+| `ycom_otp_code_error_blocked` | Meldung nach zu vielen Fehlversuchen | Zu viele Fehlversuche. Bitte später erneut versuchen. |
+| `ycom_otp_email_info` | Auswahl „Code per E-Mail“ | Code per E-Mail erhalten |
+| `ycom_otp_totp_info` | Auswahl „Authenticator-App“ | Authenticator-App verwenden |
+| `ycom_otp_email_check` | Hinweis nach dem Versand des Codes | Wir haben einen Code per E-Mail verschickt. |
+| `ycom_otp_email_resend_info` | Checkbox „Code erneut senden“ | Code erneut senden |
+| `ycom_otp_setup_title` | Überschrift der Code-Eingabe bei der Einrichtung | Code eingeben |
+| `ycom_otp_setup_code` | Label des Code-Felds bei der Einrichtung | Code |
+| `ycom_otp_setup_scan` | Überschrift über dem QR-Code | QR-Code mit der Authenticator-App scannen |
+| `ycom_otp_setup_uri` | Label der Einrichtungs-Adresse unter dem QR-Code | Oder diese Adresse in der App eintragen |
+| `ycom_otp_disable_info` | Auswahl „2FA deaktivieren“ | Zwei-Faktor-Authentifizierung deaktivieren |
+| `ycom_otp_disabled` | Meldung nach dem Deaktivieren | Die Zwei-Faktor-Authentifizierung wurde deaktiviert. |
