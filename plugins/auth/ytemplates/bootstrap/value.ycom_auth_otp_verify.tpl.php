@@ -23,18 +23,25 @@ if (null !== $myOTP) {
         $this->params['warning_messages'][$this->getId()] = '{{ ycom_otp_code_error_blocked }}';
         $countdownTime = $loginLastTry - time() + $blockTime;
 
+        // the element is optional, it comes from the project's text for the message
         echo '<script nonce="' . rex_response::getNonce() . '">
 
-    let countdown = ' . $countdownTime . ';
-    let countdownElement = document.getElementById("otp_countdown");
+    document.addEventListener("DOMContentLoaded", () => {
+        let countdown = ' . $countdownTime . ';
+        let countdownElement = document.getElementById("otp_countdown");
+        if (null === countdownElement) {
+            return;
+        }
 
-    let interval = setInterval(() => {
-       countdown--;
-       countdownElement.innerHTML = countdown;
-       if (countdown <= 0) {
-           clearInterval(interval);
-       }
-    }, 1000);
+        countdownElement.textContent = countdown;
+        let interval = setInterval(() => {
+            countdown--;
+            countdownElement.textContent = Math.max(0, countdown);
+            if (countdown <= 0) {
+                clearInterval(interval);
+            }
+        }, 1000);
+    });
 
 </script>';
     } else {
