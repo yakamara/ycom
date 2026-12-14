@@ -62,7 +62,7 @@ Die Formulare für Einrichtung und Abfrage geben ihre Texte als Platzhalter in d
 | `ycom_otp_verify_title` | Überschrift der Code-Abfrage | Zwei-Faktor-Authentifizierung |
 | `ycom_otp_verify_code` | Label des Code-Felds bei der Abfrage | Code |
 | `ycom_otp_code_error` | Meldung bei falschem Code | Der Code ist nicht korrekt. |
-| `ycom_otp_code_error_blocked` | Meldung nach zu vielen Fehlversuchen | Zu viele Fehlversuche. Bitte später erneut versuchen. |
+| `ycom_otp_code_error_blocked` | Meldung nach zu vielen Fehlversuchen | Zu viele Fehlversuche. Bitte in `<span id="otp_countdown"></span>` Sekunden erneut versuchen. |
 | `ycom_otp_email_info` | Auswahl „Code per E-Mail“ | Code per E-Mail erhalten |
 | `ycom_otp_totp_info` | Auswahl „Authenticator-App“ | Authenticator-App verwenden |
 | `ycom_otp_email_check` | Hinweis nach dem Versand des Codes | Wir haben einen Code per E-Mail verschickt. |
@@ -73,3 +73,5 @@ Die Formulare für Einrichtung und Abfrage geben ihre Texte als Platzhalter in d
 | `ycom_otp_setup_uri` | Label der Einrichtungs-Adresse unter dem QR-Code | Oder diese Adresse in der App eintragen |
 | `ycom_otp_disable_info` | Auswahl „2FA deaktivieren“ | Zwei-Faktor-Authentifizierung deaktivieren |
 | `ycom_otp_disabled` | Meldung nach dem Deaktivieren | Die Zwei-Faktor-Authentifizierung wurde deaktiviert. |
+
+Enthält der Text zu `ycom_otp_code_error_blocked` ein Element mit der ID `otp_countdown`, zählt YCom darin die verbleibende Sperrzeit in Sekunden herunter. Ohne dieses Element erscheint nur der Text.
