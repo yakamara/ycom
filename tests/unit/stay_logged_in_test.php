@@ -87,6 +87,7 @@ class rex_ycom_stay_logged_in_test extends TestCase
             'loginPassword' => '',
             'filter' => [],
             'loginStay' => false,
+            'ignorePassword' => false,
         ]);
 
         return rex_ycom_auth::getUser();
