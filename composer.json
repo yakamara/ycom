@@ -22,8 +22,8 @@
         "redaxo/core": "^6.0@dev",
         "spomky-labs/otphp": "^11.3",
         "symfony/string": "^8.1",
-        "yakamara/yform": "@dev",
-        "yakamara/yrewrite": "@dev"
+        "yakamara/yform": "^6.0@dev",
+        "yakamara/yrewrite": "^3.0@dev"
     },
 
     "require-dev": {
