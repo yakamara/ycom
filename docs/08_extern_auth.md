@@ -27,6 +27,53 @@ Mit diesem Feld erweitert man das Login um einen Loginbutton, der zum entspreche
 
 > Danach ist der User auch in YCom authentifiziert und eine weiteres Login ist nicht nötig. Sofern eine Session weiterhin vorhanden ist, wird dieser User nur bei Ablauf der Session oder nach einem Logout wieder über dem Identityprovider authentifiziert.
 
+### Sicherheitseinstellungen (`security`)
+
+Die `saml.php` wird unverändert an die Bibliothek [onelogin/php-saml](https://github.com/SAML-Toolkits/php-saml) übergeben. Neben `sp` und `idp` kann sie deshalb auch den Schlüssel `security` enthalten. In der mitgelieferten Vorlage fehlt er, es gelten dann die Standardwerte der Bibliothek: Eigene Anfragen werden nicht signiert. Vom IdP muss die Antwort oder die Assertion signiert sein, welche von beiden, ist nicht vorgegeben.
+
+```php
+$settings = [
+    'strict' => true,
+    'sp' => [/* … */],
+    'idp' => [/* … */],
+    'security' => [
+        // Antworten und Assertions des IdP müssen signiert sein
+        'wantMessagesSigned' => true,
+        'wantAssertionsSigned' => true,
+        // Anfragen dieser Website signieren, benötigt x509cert und privateKey unter 'sp'
+        'authnRequestsSigned' => true,
+        'logoutRequestSigned' => true,
+        'logoutResponseSigned' => true,
+        'signatureAlgorithm' => 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256',
+        'digestAlgorithm' => 'http://www.w3.org/2001/04/xmlenc#sha256',
+    ],
+];
+```
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `wantMessagesSigned` | `false` | Antworten des IdP ohne Signatur werden abgelehnt |
+| `wantAssertionsSigned` | `false` | Assertions ohne Signatur werden abgelehnt |
+| `wantAssertionsEncrypted` | `false` | Assertions müssen verschlüsselt sein |
+| `wantNameId` | `true` | Die Antwort muss eine NameID enthalten |
+| `wantNameIdEncrypted` | `false` | Die NameID muss verschlüsselt sein |
+| `authnRequestsSigned` | `false` | Anmeldeanfragen an den IdP werden signiert |
+| `logoutRequestSigned` | `false` | Abmeldeanfragen werden signiert |
+| `logoutResponseSigned` | `false` | Abmeldeantworten werden signiert |
+| `nameIdEncrypted` | `false` | Die NameID in Abmeldeanfragen wird verschlüsselt |
+| `signMetadata` | `false` | Die eigenen Metadaten werden signiert |
+| `requestedAuthnContext` | `true` | Verlangter Anmeldekontext, `false` schaltet die Vorgabe ab |
+| `wantXMLValidation` | `true` | Antworten werden gegen das XML-Schema geprüft |
+| `rejectUnsolicitedResponsesWithInResponseTo` | `false` | Antworten auf nicht gestellte Anfragen werden abgelehnt |
+| `signatureAlgorithm` | RSA-SHA256 | Verfahren für Signaturen |
+| `digestAlgorithm` | SHA256 | Verfahren für Prüfsummen |
+
+`wantMessagesSigned`, `wantAssertionsSigned` und `wantNameId` greifen nur mit `'strict' => true`. Alle Schlüssel mit Erläuterung stehen in der `advanced_settings_example.php` der Bibliothek.
+
+### Metadaten des Identityproviders
+
+Beim Aufruf der Login-Seite ruft YCom die Metadaten des IdP ab und ergänzt damit die Angaben unter `idp`. Die Adresse steht in `idp.metadataUrl`; fehlt der Schlüssel, wird `idp.entityId` verwendet. Abgerufen wird nur, wenn dort eine http(s)-Adresse steht. Mit `'metadataUrl' => ''` unterbleibt der Abruf, dann müssen alle Angaben unter `idp` vollständig in der `saml.php` stehen.
+
 Sofern die automatische E-Mail Erkennung nicht klappt, oder/und man eigene Felder bei der Usergenerierung festlegen will, folgendes am besten in die `addons/project/boot.php` legen und anpassen.
 
 ```php
