@@ -46,7 +46,7 @@ if (null !== $myOTP) {
         } else {
             $user->increaseOTPTries()->save();
             $this->params['warning'][$this->getId()] = $this->params['error_class'];
-            $this->params['warning_messages'][$this->getId()] = '{ ycom_otp_code_error }';
+            $this->params['warning_messages'][$this->getId()] = '{{ ycom_otp_code_error }}';
         }
     }
 } else {
@@ -61,13 +61,13 @@ if (null !== $myOTP) {
         <div class="col-lg-6">
             <div class="panel panel-default">
                 <div class="panel-heading">
-                    <h3 class="panel-title">{ ycom_otp_verify_title }</h3>
+                    <h3 class="panel-title">{{ ycom_otp_verify_title }}</h3>
                 </div>
                 <div class="panel-body">
                     <input type="hidden" name="func" value="verify-totp" />
                     <div class="form-group">
                         <div class="input-group">
-                            <label for="otp_verify_code">{ ycom_otp_verify_code }</label>
+                            <label for="otp_verify_code">{{ ycom_otp_verify_code }}</label>
                             <input type="text" class="form-control" name="otp" id="otp_verify_code" />
                         </div>
                     </div>
