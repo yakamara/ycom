@@ -12,6 +12,7 @@ Version 4.4.5 - in Arbeit
 * Composer aktualisiert. Security Issues in spomky-labs/otphp (11.4.3), guzzlehttp/guzzle (7.15.2) und guzzlehttp/psr7 (2.13.0)
 * Media-Auth: Geschützte Bilder waren über Media-Manager-Typen mit Formatumwandlung (z. B. nach WEBP) ohne Login abrufbar (#499). Danke gharlan und isospin
 * „Eingeloggt bleiben“ wird bei Cookie-Laufzeit 0 ignoriert. Bisher war man damit, und bei jedem SAML/OAuth2/CAS-Login, direkt wieder abgemeldet (#527)
+* OTP: Beim Speichern der OTP-Konfiguration (Methode wählen, deaktivieren) wurde im Frontend ein Stacktrace mit Serverpfaden ausgegeben (#510)
 * OTP: Die Einstellungen „OTP-Option“ und „Gültigkeit E-Mail-Code“ wirkten nicht, weil sie an anderer Stelle gelesen wurden (#535, #536)
 * `ycom_auth_password` gibt die Passwortregeln als `minlength`, `maxlength` und `passwordrules` aus, damit Passwort-Manager passende Passwörter erzeugen (#444)
 * `ycom_user_token`: Gültigkeit beim Erzeugen in Sekunden einstellbar, z. B. `ycom_user_token|token|create|login|email|3600` (#522)

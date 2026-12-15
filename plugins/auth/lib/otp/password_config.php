@@ -118,10 +118,6 @@ final class rex_ycom_otp_password_config
 
     public function save(): void
     {
-        echo '<pre>';
-        debug_print_backtrace();
-        echo '</pre>';
-
         $userSql = rex_sql::factory();
         $userSql->setTable(rex::getTablePrefix() . 'ycom_user');
         $userSql->setWhere(['id' => $this->user->getId()]);
