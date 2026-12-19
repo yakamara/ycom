@@ -1,7 +1,7 @@
 {
     "name": "yakamara/ycom",
     "require": {
-        "onelogin/php-saml": "^3",
+        "onelogin/php-saml": "^3 || ^4",
         "dergel/phpcas": "^1",
         "league/oauth2-client": "^2",
         "spomky-labs/otphp": "^11.4"
