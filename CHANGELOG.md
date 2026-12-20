@@ -1,7 +1,7 @@
 Changelog
 =========
 
-Version 4.4.6 - 19.12.2026
+Version 4.4.6 - 20.12.2026
 --------------------------
 
 * Composer aktualisiert. Security Issues in guzzlehttp/guzzle (7.19.1), guzzlehttp/psr7 (2.13.8) und spomky-labs/otphp (11.6.0). Bestehende OTP-Einrichtungen funktionieren unverändert weiter
