@@ -4,24 +4,40 @@
  *
  * Used by the article permission panel in the structure sidebar and by the media pool form.
  */
-$(document).on('rex:ready', function () {
-    function syncFields() {
-        var authType = $('select[name="ycom_auth_type"] option:selected').val();
-        var groupTypeGroup = $('select[name="ycom_group_type"]').closest('.form-group');
-        var groupsGroup = $('select[name="ycom_groups[]"]').closest('.form-group');
+(function () {
+    var AUTH_TYPE = 'select[name="ycom_auth_type"]';
+    var GROUP_TYPE = 'select[name="ycom_group_type"]';
+    var GROUPS = 'select[name^="ycom_groups"]';
 
-        if (authType !== '1') {
-            groupTypeGroup.hide();
-            groupsGroup.hide();
-            return;
+    /** Shows or hides the form row of a field; the rows are styled by the core, so `hidden` alone would not hide them. */
+    function toggleRow(select, visible) {
+        var row = select && select.closest('.rex-field, .form-group');
+        if (row) {
+            row.style.display = visible ? '' : 'none';
         }
-
-        groupTypeGroup.show();
-
-        var groupType = $('select[name="ycom_group_type"] option:selected').val();
-        groupsGroup.toggle(groupType === '1' || groupType === '2');
     }
 
-    $('select[name="ycom_auth_type"], select[name="ycom_group_type"]').on('change', syncFields);
-    syncFields();
-});
+    function syncFields(authType) {
+        var scope = authType.form || document;
+        var groupType = scope.querySelector(GROUP_TYPE);
+        var restricted = '1' === authType.value;
+
+        toggleRow(groupType, restricted);
+        toggleRow(scope.querySelector(GROUPS), restricted && groupType && ('1' === groupType.value || '2' === groupType.value));
+    }
+
+    function syncAll(root) {
+        root.querySelectorAll(AUTH_TYPE).forEach(syncFields);
+    }
+
+    // the fields arrive with the page and again with every part of it that is loaded later
+    document.addEventListener('rex:ready', function (event) {
+        syncAll(event.target instanceof Element ? event.target : document);
+    });
+
+    document.addEventListener('change', function (event) {
+        if (event.target instanceof Element && event.target.matches(AUTH_TYPE + ', ' + GROUP_TYPE)) {
+            syncAll(event.target.form || document);
+        }
+    });
+})();

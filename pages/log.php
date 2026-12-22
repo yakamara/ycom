@@ -10,11 +10,15 @@ use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Log\LogFile;
 use Redaxo\Core\Translation\I18n;
+use Redaxo\Core\Translation\Translatable;
 use Redaxo\Core\Util\Formatter;
+use Redaxo\Core\View\Component\Button;
+use Redaxo\Core\View\Component\ButtonToolbar;
+use Redaxo\Core\View\Component\ButtonVariant;
+use Redaxo\Core\View\Component\Section;
 use Redaxo\Core\View\Component\Table;
 use Redaxo\Core\View\Component\TableColumn;
 use Redaxo\Core\View\Component\TableColumnType;
-use Redaxo\Core\View\Fragment;
 use Redaxo\Core\View\Html;
 use Redaxo\Core\View\HtmlAttributes;
 use Redaxo\Core\View\Message;
@@ -81,20 +85,20 @@ $content = (string) new Table([
     TableColumn::forKey(I18n::rawMsg('ycom_user_log_params'), 'params'),
 ], $rows, attributes: new HtmlAttributes(['data-hover' => true]))->render();
 
-$fragment = new Fragment();
-$fragment->setVar('elements', [[
-    'field' => '<button class="rex-button" data-variant="danger" type="submit" name="del_btn" data-confirm="'
-        . I18n::msg('ycom_user_delete_log_msg') . '">' . I18n::msg('syslog_delete') . '</button>',
-]], false);
-$buttons = $fragment->parse('core/form/submit.php');
-
-$fragment = new Fragment();
-$fragment->setVar('title', I18n::msg('ycom_user_log_title', $logFile), false);
-$fragment->setVar('content', $content, false);
-$fragment->setVar('buttons', $buttons, false);
+$section = new Section(
+    new Translatable('ycom_user_log_title', $logFile),
+    content: Html::raw($content),
+    footer: new ButtonToolbar([new Button(
+        new Translatable('syslog_delete'),
+        variant: ButtonVariant::Danger,
+        confirm: I18n::rawMsg('ycom_user_delete_log_msg'),
+        type: 'submit',
+        attributes: new HtmlAttributes(['name' => 'del_btn']),
+    )]),
+);
 
 echo '
     <form action="' . Url::currentBackendPage() . '" method="post">
         <input type="hidden" name="func" value="delete_log" />
-        ' . $fragment->parse('core/page/section.php') . '
+        ' . $section->render() . '
     </form>';

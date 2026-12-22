@@ -13,7 +13,9 @@ use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Translation\I18n;
 use Redaxo\Core\Util\Markdown\Markdown;
+use Redaxo\Core\View\Component\Section;
 use Redaxo\Core\View\Fragment;
+use Redaxo\Core\View\Html;
 use Yakamara\YCom\YComAddon;
 
 $mdFiles = [];
@@ -54,7 +56,4 @@ $fragment->setVar('content', $content, false);
 $fragment->setVar('toc', $toc, false);
 $docs = $fragment->parse('core/page/docs.php');
 
-$fragment = new Fragment();
-$fragment->setVar('title', $this->i18n('docs'), false);
-$fragment->setVar('body', $docs, false);
-echo $fragment->parse('core/page/section.php');
+echo new Section(Html::raw($this->i18n('docs')), Html::raw($docs))->render();

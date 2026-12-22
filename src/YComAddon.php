@@ -12,6 +12,7 @@ use Redaxo\Core\Content\Article;
 use Redaxo\Core\Content\Category;
 use Redaxo\Core\Content\ExtensionPoint\ArticlePermissionCheck;
 use Redaxo\Core\Content\ExtensionPoint\CategoryPermissionCheck;
+use Redaxo\Core\Content\ExtensionPoint\ContentPageSidebar;
 use Redaxo\Core\Core;
 use Redaxo\Core\Database\Column;
 use Redaxo\Core\Database\ForeignKey;
@@ -25,10 +26,15 @@ use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaManager\MediaManager;
+use Redaxo\Core\MediaPool\ExtensionPoint\MediaAdded;
+use Redaxo\Core\MediaPool\ExtensionPoint\MediaFormAdd;
+use Redaxo\Core\MediaPool\ExtensionPoint\MediaFormEdit;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaPermissionCheck;
+use Redaxo\Core\MediaPool\ExtensionPoint\MediaUpdated;
 use Redaxo\Core\Security\Permission;
 use Redaxo\Core\View\Asset;
-use Redaxo\Core\View\Fragment;
+use Redaxo\Core\View\Component\Section;
+use Redaxo\Core\View\Html;
 use Yakamara\YCom\Auth\Auth;
 use Yakamara\YCom\Auth\Injection\Otp;
 use Yakamara\YCom\Auth\Injection\PasswordChange;
@@ -158,32 +164,44 @@ class YComAddon extends Addon
             Asset::addJsFile($this->getAssetsUrl('ycom_backend.js'));
         }
 
-        // The per-article permission panel in the structure sidebar.
-        Extension::register('STRUCTURE_CONTENT_SIDEBAR', function (ExtensionPoint $ep) {
+        // The per-article permission panel in the sidebar of the content pages.
+        Extension::register(ContentPageSidebar::class, function (ContentPageSidebar $ep): string {
             $panel = $this->includeFile($this->getPath('pages/content.perm.php'), [
-                'article_id' => (int) $ep->getParam('article_id'),
-                'language' => (int) $ep->getParam('language'),
-                'ctype' => (int) $ep->getParam('ctype'),
+                'article_id' => $ep->article->id,
+                'language' => $ep->article->languageId,
+                'ctype' => $ep->contentSectionId,
             ]);
 
-            $fragment = new Fragment();
-            $fragment->setVar('title', '<i class="fa fa-user"></i> ' . $this->i18n('ycom_page_perm'), false);
-            $fragment->setVar('body', $panel, false);
-            $fragment->setVar('collapse', true);
-            $fragment->setVar('collapsed', false);
+            if ('' === $panel) {
+                return $ep->subject;
+            }
 
-            return $ep->subject . $fragment->parse('core/page/section.php');
+            return $ep->subject . new Section(
+                Html::raw('<i class="rex-icon rex-icon-user" aria-hidden="true"></i> ' . $this->i18n('ycom_page_perm')),
+                Html::raw($panel),
+                collapsible: true,
+            )->render();
         });
 
         $this->bootMediaPoolFields();
     }
 
-    /** Adds the permission fields to the media pool form and saves them. */
+    /** Adds the permission fields to the media pool forms and saves them. */
     private function bootMediaPoolFields(): void
     {
         Extension::register(
-            ['MEDIA_FORM_ADD', 'MEDIA_FORM_EDIT', 'MEDIA_ADDED', 'MEDIA_UPDATED'],
-            fn (ExtensionPoint $ep) => $this->includeFile($this->getPath('pages/mediapool.perm.php'), ['ep' => $ep]),
+            [MediaFormAdd::class, MediaFormEdit::class],
+            fn (MediaFormAdd|MediaFormEdit $ep): string => $ep->subject . $this->includeFile($this->getPath('pages/mediapool.perm.php'), [
+                'media' => $ep instanceof MediaFormEdit ? $ep->media : null,
+                'save' => false,
+            ]),
+        );
+
+        Extension::register(
+            [MediaAdded::class, MediaUpdated::class],
+            function (MediaAdded|MediaUpdated $ep): void {
+                $this->includeFile($this->getPath('pages/mediapool.perm.php'), ['media' => $ep->media, 'save' => true]);
+            },
         );
     }
 

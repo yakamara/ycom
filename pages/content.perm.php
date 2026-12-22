@@ -3,7 +3,7 @@
 /**
  * The article permission panel in the structure sidebar.
  *
- * Included from a `STRUCTURE_CONTENT_SIDEBAR` listener; returns its markup instead of echoing it.
+ * Included from a `ContentPageSidebar` listener; returns its markup instead of echoing it.
  * Addon::includeFile() `extract()`s its context array, so the values arrive as individual variables.
  *
  * @var YComAddon $this
@@ -16,6 +16,7 @@ use Redaxo\Core\Content\ArticleCache;
 use Redaxo\Core\Core;
 use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Form\FieldRow;
 use Redaxo\Core\Form\Widget\SelectInput;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Security\CsrfToken;
@@ -80,36 +81,34 @@ if ($canEdit && 'perm' === Request::post('ycom_auth_func', 'string', '')) {
 }
 
 // ----- fields
-$select = static function (string $name, array $options, array|string $selected, bool $multiple = false) use ($canEdit): string {
+$field = static function (string $name, string $label, array $options, array|string $selected, bool $multiple = false) use ($canEdit): string {
     $choices = [];
-    foreach ($options as $value => $label) {
-        $choices[$value] = I18n::translate((string) $label);
+    foreach ($options as $value => $optionLabel) {
+        $choices[$value] = I18n::translate((string) $optionLabel);
     }
 
-    return (string) new SelectInput(
-        $name,
-        $choices,
-        is_array($selected) ? array_map(strval(...), array_values($selected)) : (string) $selected,
-        id: 'ycom-auth-perm-' . $name,
-        multiple: $multiple,
-        disabled: !$canEdit,
+    return (string) new FieldRow(
+        new SelectInput(
+            $name,
+            $choices,
+            is_array($selected) ? array_map(strval(...), array_values($selected)) : (string) $selected,
+            id: 'ycom-auth-perm-' . $name,
+            multiple: $multiple,
+            disabled: !$canEdit,
+        ),
+        $label,
     )->render();
 };
 
-$group = static fn (string $name, string $label, string $control): string => '<div class="form-group">'
-    . '<label for="ycom-auth-perm-' . escape($name) . '">' . escape($label) . '</label>' . $control . '</div>';
-
-$form = '<form action="' . escape(Url::backendController(['page' => 'content/edit', 'article_id' => $articleId, 'language' => $languageId, 'ctype' => $ctype])) . '" method="post">'
+$form = '<form action="' . escape(Url::backendController(['page' => 'content/edit', 'article_id' => $articleId, 'language' => $languageId, 'content_section_id' => $ctype])) . '" method="post">'
     . $csrf->getHiddenField()
     . '<input type="hidden" name="ycom_auth_func" value="perm">'
-    . $group('ycom_auth_type', $this->i18n('ycom_auth_perm'), $select('ycom_auth_type', Auth::PERMS, $authType))
-    . $group('ycom_group_type', I18n::msg('ycom_group_type'), $select('ycom_group_type', Group::PERMS, $groupType))
-    . $group('ycom_groups', I18n::msg('ycom_groups'), $select('ycom_groups', Group::getGroups(), $groups, true))
+    . $field('ycom_auth_type', $this->i18n('ycom_auth_perm'), Auth::PERMS, $authType)
+    . $field('ycom_group_type', I18n::msg('ycom_group_type'), Group::PERMS, $groupType)
+    . $field('ycom_groups', I18n::msg('ycom_groups'), Group::getGroups(), $groups, true)
     . ($canEdit
-        ? '<button type="submit" class="btn btn-save">' . escape($this->i18n('ycom_auth_update_perm')) . '</button>'
-        : '<p class="alert alert-danger">' . $this->i18n('no_permission_to_edit') . '</p>')
+        ? '<button class="rex-button" data-variant="primary" type="submit">' . escape($this->i18n('ycom_auth_update_perm')) . '</button>'
+        : Message::warning($this->i18n('no_permission_to_edit')))
     . '</form>';
 
-return '<section id="rex-page-sidebar-ycom-auth-perm"'
-    . ' data-pjax-container="#rex-page-sidebar-ycom-auth-perm" data-pjax-no-history="1">'
-    . $message . $form . '</section>';
+return '<div id="rex-page-sidebar-ycom-auth-perm">' . $message . $form . '</div>';

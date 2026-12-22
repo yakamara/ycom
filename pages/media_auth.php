@@ -9,7 +9,9 @@
 use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Form\Widget\SelectInput;
 use Redaxo\Core\Http\Request;
-use Redaxo\Core\View\Fragment;
+use Redaxo\Core\View\Component\Section;
+use Redaxo\Core\View\Component\SectionVariant;
+use Redaxo\Core\View\Html;
 use Redaxo\Core\View\Message;
 use Yakamara\YCom\Config;
 use Yakamara\YCom\MediaAuth\MediaAuthRules;
@@ -64,8 +66,4 @@ $content = '
     </div>
 </form>';
 
-$fragment = new Fragment();
-$fragment->setVar('class', 'edit');
-$fragment->setVar('title', $this->i18n('ycom_media_auth'));
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo new Section(Html::raw($this->i18n('ycom_media_auth')), Html::raw($content), variant: SectionVariant::Edit)->render();
