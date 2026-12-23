@@ -4,10 +4,11 @@ namespace Yakamara\YCom;
 
 use Override;
 use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Addon\ExtensionPoint\AddonsBooted;
 use Redaxo\Core\Addon\OwnedSchema;
 use Redaxo\Core\Backend\MainPage;
 use Redaxo\Core\Backend\Page;
-use Redaxo\Core\Cache;
+use Redaxo\Core\Cache\Cache;
 use Redaxo\Core\Content\Article;
 use Redaxo\Core\Content\Category;
 use Redaxo\Core\Content\ExtensionPoint\ArticlePermissionCheck;
@@ -31,6 +32,7 @@ use Redaxo\Core\MediaPool\ExtensionPoint\MediaFormAdd;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaFormEdit;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaPermissionCheck;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaUpdated;
+use Redaxo\Core\Security\ExtensionPoint\SessionRegenerated;
 use Redaxo\Core\Security\Permission;
 use Redaxo\Core\View\Asset;
 use Redaxo\Core\View\Component\Section;
@@ -86,7 +88,7 @@ class YComAddon extends Addon
 
         Permission::register('ycomArticlePermissions[]', null, Permission::OPTIONS);
 
-        Extension::register('SESSION_REGENERATED', UserSession::sessionRegenerated(...));
+        Extension::register(SessionRegenerated::class, UserSession::sessionRegenerated(...));
 
         // The group check on top of the plain logged-in/logged-out decision of Auth.
         Extension::register('YCOM_AUTH_USER_CHECK', $this->checkArticleGroupPerm(...));
@@ -104,9 +106,9 @@ class YComAddon extends Addon
         // MediaManager::init() on PACKAGES_INCLUDED/Early through #[AsExtension], which happens in
         // Extension::registerByAttribute() — i.e. after every addon's boot(). Registering here, at
         // the same level, therefore puts this listener ahead of it.
-        Extension::register('PACKAGES_INCLUDED', $this->guardMediaManager(...), ExtensionLevel::Early);
+        Extension::register(AddonsBooted::class, $this->guardMediaManager(...), ExtensionLevel::Early);
 
-        Extension::register('PACKAGES_INCLUDED', static function (): void {
+        Extension::register(AddonsBooted::class, static function (): void {
             $redirect = Auth::init();
 
             if ('' !== $redirect) {

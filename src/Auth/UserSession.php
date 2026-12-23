@@ -5,9 +5,8 @@ namespace Yakamara\YCom\Auth;
 use Redaxo\Core\Base\SingletonTrait;
 use Redaxo\Core\Core;
 use Redaxo\Core\Database\Sql;
-use Redaxo\Core\ExtensionPoint\ExtensionPoint;
 use Redaxo\Core\Http\Request;
-use Redaxo\Core\Util\Type;
+use Redaxo\Core\Security\ExtensionPoint\SessionRegenerated;
 use Yakamara\YCom\Config;
 use Yakamara\YCom\User;
 
@@ -158,12 +157,12 @@ final class UserSession
     }
 
     /** Keeps the stored session id in sync when core regenerates it (login, privilege change). */
-    public static function sessionRegenerated(ExtensionPoint $ep): void
+    public static function sessionRegenerated(SessionRegenerated $ep): void
     {
         Sql::factory()
             ->setTable('rex_ycom_user_session')
-            ->setWhere('session_id = :my_session_id', ['my_session_id' => Type::string($ep->getParam('previous_id'))])
-            ->setValue('session_id', Type::string($ep->getParam('new_id')))
+            ->setWhere('session_id = :my_session_id', ['my_session_id' => $ep->previousId])
+            ->setValue('session_id', $ep->newId)
             ->update();
     }
 
